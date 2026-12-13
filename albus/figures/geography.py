@@ -7,9 +7,28 @@ __all__ = [
 import cartopy.crs as ccrs
 import cartopy.feature as cfeature
 import matplotlib.pyplot as plt
+import numpy as np
 
 from cartopy.mpl.ticker import LatitudeFormatter, LongitudeFormatter
 from matplotlib.ticker import MaxNLocator
+
+
+def _ticks(
+    low: float,
+    high: float,
+) -> np.ndarray:
+    r"""Choose about 4 round coordinates inside a range.
+
+    Arguments:
+        low  : Lower end of the range [°].
+        high : Upper end of the range [°].
+
+    Returns:
+        ticks : Coordinates of the ticks [°].
+    """
+    ticks = MaxNLocator(nbins=4, steps=[1, 2, 5, 10]).tick_values(low, high)
+
+    return ticks[(ticks >= low) & (ticks <= high)]
 
 
 def add_geography(
@@ -47,13 +66,9 @@ def add_geography(
 
     # Only the rectangular projections have their coordinates on their axes
     if isinstance(ax.projection, ccrs.PlateCarree):
-        for axis, (low, high), formatter in (
-            (ax.xaxis, (lon_min, lon_max), LongitudeFormatter()),
-            (ax.yaxis, (lat_min, lat_max), LatitudeFormatter()),
-        ):
-            ticks = MaxNLocator(nbins=4, steps=[1, 2, 5, 10]).tick_values(low, high)
-            ticks = ticks[(ticks >= low) & (ticks <= high)]
-            (ax.set_xticks if axis is ax.xaxis else ax.set_yticks)(ticks, crs=ccrs.PlateCarree())
-            axis.set_major_formatter(formatter)
+        ax.set_xticks(_ticks(lon_min, lon_max), crs=ccrs.PlateCarree())
+        ax.set_yticks(_ticks(lat_min, lat_max), crs=ccrs.PlateCarree())
+        ax.xaxis.set_major_formatter(LongitudeFormatter())
+        ax.yaxis.set_major_formatter(LatitudeFormatter())
 
     ax.tick_params(labelleft=latitudes, labelbottom=longitudes)
