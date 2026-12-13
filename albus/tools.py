@@ -5,7 +5,10 @@ __all__ = [
     "axes",
     "drop",
     "nanmean",
+    "to_numpy",
 ]
+
+import numpy as np
 
 from torch import Tensor
 
@@ -101,3 +104,23 @@ def nanmean(
     # Unlike an empty `reduce`, which asks for pointwise values, `torch.nanmean(dim=())`
     # reduces over all axes
     return x if len(dim) == 0 else x.nanmean(dim=dim, keepdim=keepdim)
+
+
+def to_numpy(
+    x: Tensor | np.ndarray,
+) -> np.ndarray:
+    r"""Convert a tensor to a float32 NumPy array, as expected by the figures.
+
+    Arguments:
+        x : Input tensor, on any device, or array.
+
+    Returns:
+        Array with the values of `x`, in float32.
+
+    Example:
+        >>> to_numpy(torch.ones(2, 3)).dtype
+        dtype('float32')
+    """
+    x = x.detach().cpu().numpy() if isinstance(x, Tensor) else np.asarray(x)
+
+    return x.astype(np.float32, copy=False)

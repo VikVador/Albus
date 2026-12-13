@@ -75,3 +75,10 @@ def test_nanmean_empty_dim_is_identity() -> None:
     r"""Returns the input tensor unchanged when no axis is given, unlike torch."""
     x = torch.randn(3, 4)
     assert torch.equal(nanmean(x, dim=()), x)
+
+
+def test_to_numpy_float32() -> None:
+    r"""Converts tensors and arrays to float32 arrays, keeping NaNs."""
+    x = to_numpy(torch.tensor([1.0, float("nan")], dtype=torch.float64))
+    assert x.dtype == "float32" and x[0] == 1.0 and x[1] != x[1]
+    assert to_numpy([1, 2]).dtype == "float32"
