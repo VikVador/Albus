@@ -15,11 +15,36 @@ from torch import Tensor
 from albus.figures.fields import color_limits, panel_height, plot_field
 from albus.figures.variables import describe, title
 from albus.metrics import root_mean_square_error
+from albus.tools import to_numpy
 
 # fmt: off
 #
 _TEXT = dict(va="top", color="white", fontsize=8, fontweight="bold", bbox=dict(facecolor="black", edgecolor="none", pad=1), zorder=4)
 # fmt: on
+
+
+def _corner(
+    ax: plt.Axes,
+    right: bool,
+) -> plt.Annotation:
+    r"""Write an empty text, to fill, in the upper left or upper right corner of a panel.
+
+    Arguments:
+        ax    : Axes to write on.
+        right : Whether the corner is the upper right one, else the upper left one.
+
+    Returns:
+        text : Text of the corner.
+    """
+    return ax.annotate(
+        "",
+        xy=(float(right), 1),
+        xytext=(-2 if right else 2, -2),
+        xycoords="axes fraction",
+        textcoords="offset points",
+        ha="right" if right else "left",
+        **_TEXT,
+    )
 
 
 def plot_ensemble(
@@ -52,6 +77,7 @@ def plot_ensemble(
         >>> fig, update = plot_ensemble(truth, members, lon, lat, "temperature", ccrs.PlateCarree())
         >>> animate(fig, update, len(truth), "ensemble.gif")
     """
+    assert ncols >= 3, f"ERROR - ncols must be at least 3, got {ncols}."
     truth, members = torch.as_tensor(truth), torch.as_tensor(members)
     assert members.ndim == 4, f"ERROR - members must have 4 axes (K, M, A, B), got {members.ndim}."
 
@@ -83,29 +109,9 @@ def plot_ensemble(
 
         if i < 3:
             ax.set_title(name, fontweight="bold")
-        counters.append(
-            ax.annotate(
-                "",
-                xy=(0, 1),
-                xytext=(2, -2),
-                xycoords="axes fraction",
-                textcoords="offset points",
-                ha="left",
-                **_TEXT,
-            )
-        )
+        counters.append(_corner(ax, right=False))
         if i in (1, 2):
-            values.append(
-                ax.annotate(
-                    "",
-                    xy=(1, 1),
-                    xytext=(-2, -2),
-                    xycoords="axes fraction",
-                    textcoords="offset points",
-                    ha="right",
-                    **_TEXT,
-                )
-            )
+            values.append(_corner(ax, right=True))
 
     fig.colorbar(
         meshes[0], ax=fig.axes, location="bottom", aspect=40, shrink=0.8, label=title(variable)
@@ -113,9 +119,16 @@ def plot_ensemble(
     fields = list(panels.values())
 
     def update(k: int) -> None:
-        r"""Show the lead time `k` (from 0) on the figure."""
+        r"""Show a lead time on the figure.
+
+        Arguments:
+            k : Lead time, from 0 to K - 1.
+        """
+        assert 0 <= k < len(truth), (
+            f"ERROR - The lead time must be in [0, {len(truth) - 1}], got {k}."
+        )
         for mesh, field in zip(meshes, fields, strict=True):
-            mesh.set_array(np.ma.masked_invalid(field[k].numpy()))
+            mesh.set_array(np.ma.masked_invalid(to_numpy(field[k])))
 
         worst = max(skills, key=lambda s: s[k])
         for text, skill in zip(values, skills, strict=True):

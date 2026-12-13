@@ -2,6 +2,7 @@ r"""Style, colours and saving of the figures."""
 
 __all__ = [
     "GROUPS",
+    "LAND",
     "MODELS",
     "MUTED",
     "save",
@@ -18,6 +19,7 @@ from pathlib import Path
 #
 GROUPS = ["#0072B2", "#E69F00", "#009E73", "#D55E00"]
 MUTED  = "#9a9a9a"
+LAND   = "lightgray"
 MODELS = {
     "persistence"    : "#808080",
     "climatology"    : "#000000",

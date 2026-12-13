@@ -256,3 +256,138 @@ def test_save_writes_pdf_and_png(tmp_path: Path) -> None:
     save(fig, tmp_path / "out" / "fig.pdf")
     assert (tmp_path / "out" / "fig.pdf").exists() and (tmp_path / "out" / "fig.png").exists()
     assert not plt.fignum_exists(fig.number)
+
+
+def test_gif_follows_colormaps_changing_along_the_animation(tmp_path: Path) -> None:
+    r"""Keeps the colors of every frame close to the original, even when the colormap changes."""
+    rng = np.random.default_rng(0)
+    cmaps = ["viridis", "magma", "Blues", "Greens", "coolwarm", "cividis"]
+    frames = []
+    for name in cmaps * 4:
+        fig, ax = plt.subplots(figsize=(2, 2))
+        ax.pcolormesh(rng.random((8, 8)), cmap=name)
+        frames.append(render(fig))
+        plt.close(fig)
+
+    gif(frames, tmp_path / "c.gif")
+    image = Image.open(tmp_path / "c.gif")
+    image.seek(image.n_frames - 1)
+    error = np.abs(np.asarray(image.convert("RGB")).astype(float) - frames[-1].astype(float))
+    assert error.mean() < 6.0
+
+
+def test_gif_keeps_the_land_color(tmp_path: Path) -> None:
+    r"""Keeps the color of the land exact, as it is shared by every map."""
+    land = tuple(round(255 * c) for c in matplotlib.colors.to_rgb(LAND))
+    frames = [np.full((20, 30, 3), 100 + 40 * k, dtype=np.uint8) for k in range(2)]
+    for frame in frames:
+        frame[:4, :4] = land
+
+    gif(frames, tmp_path / "l.gif")
+    assert tuple(np.asarray(Image.open(tmp_path / "l.gif").convert("RGB"))[0, 0]) == land
+
+
+def test_gif_identical_frames_keep_their_duration(tmp_path: Path) -> None:
+    r"""Merges identical consecutive frames, summing their durations, and rounds the duration to 10 ms."""
+    frames = [np.full((10, 10, 3), 7, dtype=np.uint8)] * 4
+    gif(frames, tmp_path / "i.gif", duration=0.25)
+    image = Image.open(tmp_path / "i.gif")
+    assert image.n_frames == 1 and image.info["duration"] == 1000
+
+
+def test_gif_rejects_other_types(tmp_path: Path) -> None:
+    r"""Raises an explicit error for frames which are not in uint8."""
+    with pytest.raises(AssertionError, match="uint8"):
+        gif([np.zeros((4, 4, 3), dtype=np.float32)], tmp_path / "f.gif")
+
+
+def test_animate_closes_the_figure_on_error(tmp_path: Path) -> None:
+    r"""Closes the figure even if the update fails."""
+    fig = plt.figure()
+
+    def update(k: int) -> None:
+        raise ZeroDivisionError
+
+    with pytest.raises(ZeroDivisionError):
+        animate(fig, update, 2, tmp_path / "e.gif")
+    assert not plt.fignum_exists(fig.number)
+
+
+def test_plot_ensemble_marks_the_worst_skill_in_red(sea: dict) -> None:
+    r"""Writes in red the skill of the mean or of the median, whichever is the worst."""
+    truth = torch.randn(3, 12, 24)
+    members = truth[:, None] + torch.randn(3, 4, 12, 24)
+    fig, _ = plot_ensemble(truth, members, sea["lon"], sea["lat"], "temperature")
+    skills = [t for ax in fig.axes for t in ax.texts if t.get_text().startswith("Skill = ")]
+    assert sorted(t.get_color() for t in skills) == ["red", "white"]
+    plt.close(fig)
+
+
+def test_plot_ensemble_single_member(sea: dict) -> None:
+    r"""Draws the truth, the mean, the median and the only member."""
+    truth = torch.randn(2, 12, 24)
+    fig, update = plot_ensemble(truth, truth[:, None], sea["lon"], sea["lat"], "salinity")
+    assert len(meshes_of(fig)) == 4
+    update(1)
+    plt.close(fig)
+
+
+def test_plot_fields_signed_and_ratio_limits(sea: dict) -> None:
+    r"""Centers signed fields on zero with a diverging colormap, and gives the ratio the limits (0, 2)."""
+    fields = {"temperature": sea["fields"]["temperature"][0] + 5.0}
+    fig = plot_fields(fields, sea["lon"], sea["lat"], signed=True)
+    low, high = meshes_of(fig)[0].get_clim()
+    assert low == -high and meshes_of(fig)[0].get_cmap().name == "RdBu_r"
+    plt.close(fig)
+
+    fig = plot_fields(fields, sea["lon"], sea["lat"], metric="ratio")
+    assert meshes_of(fig)[0].get_clim() == (0.0, 2.0)
+    plt.close(fig)
+
+
+def test_plot_cards_single_column_and_errors() -> None:
+    r"""Draws a single column, and explains what is missing or unknown."""
+    fig = plot_cards({("forecast", "skill"): {"temperature": torch.rand(5)}})
+    assert len(meshes_of(fig)) == 1
+    plt.close(fig)
+    with pytest.raises(AssertionError, match="depth is required"):
+        plot_cards({("forecast", "skill"): {"temperature": torch.rand(5, 4)}})
+    with pytest.raises(AssertionError, match="Unknown metric"):
+        plot_cards({("forecast", "mse"): {"temperature": torch.rand(5)}})
+
+
+def test_plot_scores_colors_and_layers() -> None:
+    r"""Keeps the color of a model on every panel, and rejects scores which do not match the layers."""
+    scores = {
+        "temperature": {"forecast": torch.rand(5), "persistence": torch.rand(5)},
+        "oxygen": {"persistence": torch.rand(5), "forecast": torch.rand(5)},
+    }
+    fig = plot_scores(scores, ncols=2)
+    colors = [[line.get_color() for line in ax.lines] for ax in fig.axes if ax.lines]
+    assert colors[0] == colors[1][::-1]
+    plt.close(fig)
+    with pytest.raises(AssertionError, match="layers"):
+        plot_scores({"temperature": {"forecast": torch.rand(5, 3)}}, layers=["a", "b"])
+
+
+def test_plot_ensemble_needs_three_columns(sea: dict) -> None:
+    r"""Rejects fewer than 3 columns, which would stack the median on the members."""
+    truth = torch.randn(2, 12, 24)
+    with pytest.raises(AssertionError, match="at least 3"):
+        plot_ensemble(truth, truth[:, None], sea["lon"], sea["lat"], "salinity", ncols=2)
+
+
+def test_set_depth_from_the_surface_and_few_levels() -> None:
+    r"""Puts a level at 0 m on the top edge, and labels the ends when no power of ten is in the range."""
+    fig, ax = plt.subplots()
+    set_depth(ax, np.array([0.0, 5.0, 50.0, 500.0]))
+    assert ax.get_ylim() == (500.0, 5.0)
+    set_depth(ax, np.array([2.0, 3.0, 4.0, 5.0]))
+    assert list(ax.get_yticks()) == [2.0, 5.0]
+    plt.close(fig)
+
+
+def test_color_limits_ignore_infinite_values() -> None:
+    r"""Ignores infinite values, like NaNs."""
+    low, high = color_limits(torch.tensor([0.0, 1.0, 2.0, float("inf")]), quantile=0.0)
+    assert (low, high) == (0.0, 2.0)

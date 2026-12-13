@@ -2,8 +2,8 @@ r"""Fields on a map or on a vertical section, one panel per variable."""
 
 __all__ = [
     "color_limits",
-    "plot_field",
     "panel_height",
+    "plot_field",
     "plot_fields",
     "set_depth",
 ]
@@ -18,6 +18,7 @@ from matplotlib.colors import Colormap
 from torch import Tensor
 
 from albus.figures.geography import add_geography
+from albus.figures.style import LAND
 from albus.figures.variables import METRICS, describe, title
 from albus.tools import to_numpy
 
@@ -51,7 +52,8 @@ def color_limits(
         (-2.92, 2.92)
     """
     field = to_numpy(field)
-    assert np.isfinite(field).any(), "ERROR - The field has no finite value."
+    field = field[np.isfinite(field)]
+    assert field.size > 0, "ERROR - The field has no finite value."
 
     low, high = (float(q) for q in np.nanquantile(field, [quantile, 1 - quantile]))
     if positive:
@@ -66,16 +68,19 @@ def set_depth(
     ax: plt.Axes,
     depth: np.ndarray,
 ) -> None:
-    r"""Set the depth on a logarithmic y axis, the surface on top.
+    r"""Set the depth on a logarithmic y axis, the surface on top, a level at 0 m sitting on the top edge.
 
     Arguments:
         ax    : Axes to format.
         depth : Depth of each level (Z,) [m].
     """
-    ax.set_yscale("log")
-    ax.set_ylim(depth.max(), depth.min())
-    ax.set_yticks([t for t in _DEPTH_TICKS if depth.min() <= t <= depth.max()])
-    ax.set_yticklabels([str(t) for t in ax.get_yticks()])
+    top, bottom = depth[depth > 0].min(), depth.max()
+    ax.set_yscale("log", nonpositive="clip")
+    ax.set_ylim(bottom, top)
+
+    # Powers of ten inside the range, else its ends
+    ticks = [t for t in _DEPTH_TICKS if top <= t <= bottom] or [top, bottom]
+    ax.set_yticks(ticks, [f"{t:g}" for t in ticks])
     ax.set_yticks([], minor=True)
 
 
@@ -100,11 +105,9 @@ def panel_height(
         return 0.7 * width + 0.5
 
     x, y = to_numpy(x), to_numpy(y)
-    aspect = (
-        (y.max() - y.min()) / (x.max() - x.min())
-        if isinstance(projection, ccrs.PlateCarree)
-        else 0.6
-    )
+    aspect = 0.6
+    if isinstance(projection, ccrs.PlateCarree) and x.max() > x.min():
+        aspect = float((y.max() - y.min()) / (x.max() - x.min()))
 
     return float(width * aspect + 0.5)
 
@@ -142,7 +145,7 @@ def plot_field(
     """
     field, x, y = to_numpy(field), to_numpy(x), to_numpy(y)
     options = dict(cmap=cmap, vmin=limits[0], vmax=limits[1], shading="auto", rasterized=True)
-    ax.set_facecolor("lightgray")
+    ax.set_facecolor(LAND)
 
     if isinstance(ax, GeoAxes):
         mesh = ax.pcolormesh(
@@ -195,6 +198,9 @@ def plot_fields(
     """
     assert metric is None or metric in METRICS, f"ERROR - Unknown metric '{metric}'."
     stacks = {name: to_numpy(field) for name, field in fields.items()}
+    assert all(f.ndim in (2, 3) for f in stacks.values()), (
+        "ERROR - Every field must be (A, B) or (R, A, B)."
+    )
     stacks = {name: field[None] if field.ndim == 2 else field for name, field in stacks.items()}
     count = {field.shape[0] for field in stacks.values()}
     assert len(count) == 1, f"ERROR - Every field must have the same number of rows, got {count}."

@@ -14,7 +14,7 @@ from matplotlib.lines import Line2D
 from torch import Tensor
 
 from albus.figures.fields import color_limits, set_depth
-from albus.figures.style import GROUPS, MODELS
+from albus.figures.style import GROUPS, LAND, MODELS
 from albus.figures.variables import METRICS, title
 from albus.tools import to_numpy
 
@@ -46,6 +46,7 @@ def plot_curves(
     curves: dict[str, Tensor | np.ndarray],
     x: Tensor | np.ndarray | None = None,
     log: bool = False,
+    colors: dict[str, str] | None = None,
 ) -> list[Line2D]:
     r"""Plot a curve per model against an ordered variable, the first model being drawn on top.
 
@@ -55,6 +56,7 @@ def plot_curves(
                  "reconstruction") having their own colors.
         x      : Abscissa (K,), e.g. the lead times or the wavenumbers, None for 1, 2, ..., K.
         log    : Whether both axes are logarithmic, e.g. for a power spectrum.
+        colors : Color of each model, by its name, None for the default ones.
 
     Returns:
         lines : Line of each model.
@@ -67,15 +69,9 @@ def plot_curves(
     for i, (name, values) in enumerate(curves.items()):
         values = to_numpy(values)
         abscissa = np.arange(1, len(values) + 1) if x is None else to_numpy(x)
+        color = _color(name, i) if colors is None else colors[name]
         lines.append(
-            ax.plot(
-                abscissa,
-                values,
-                color=_color(name, i),
-                zorder=len(curves) - i,
-                label=name,
-                **_LINE,
-            )[0]
+            ax.plot(abscissa, values, color=color, zorder=len(curves) - i, label=name, **_LINE)[0]
         )
 
     if log:
@@ -124,7 +120,17 @@ def plot_scores(
         >>> scores = {"temperature": {"forecast": f, "persistence": p}}  # (K,) each
         >>> fig = plot_scores(scores)
     """
+    assert len(scores) > 0, "ERROR - There is no score to plot."
+    assert metric in METRICS, f"ERROR - Unknown metric '{metric}'."
     n, depth = len(scores), len(layers or [None])
+    shapes = {to_numpy(v).shape[1:] for curves in scores.values() for v in curves.values()}
+    assert shapes <= {()} | ({(depth,)} if layers else set()), (
+        f"ERROR - Every score must be (K,) or (K, {depth}) for the layers {layers}, got {shapes}."
+    )
+
+    # Each model keeps its color on every panel, in the order of their first appearance
+    models = list(dict.fromkeys(m for curves in scores.values() for m in curves))
+    colors = {m: _color(m, j) for j, m in enumerate(models)}
     ncols = min(n, ncols)
     nrows = -(-n // ncols)
     fig = plt.figure(figsize=(3.4 * ncols, (1.5 + 0.7 * depth) * nrows + 0.8))
@@ -140,7 +146,7 @@ def plot_scores(
                 model: to_numpy(v) if v.ndim == 1 else to_numpy(v)[:, k]
                 for model, v in curves.items()
             }
-            lines = plot_curves(ax, values)
+            lines = plot_curves(ax, values, colors=colors)
             ax.set_ylim(bottom=0)
             ax.set_xticks(lines[0].get_xdata())
             if layers is not None and i % ncols == 0:
@@ -152,15 +158,9 @@ def plot_scores(
         if i + ncols >= n:
             panels[-1].set_xlabel("Lead Time $[\\mathrm{days}]$")
 
-    handles = [
-        Line2D([], [], color=_color(m, j), **_LINE)
-        for j, m in enumerate(next(iter(scores.values())))
-    ]
+    handles = [Line2D([], [], color=colors[m], **_LINE) for m in models]
     fig.legend(
-        handles,
-        [m.capitalize() for m in next(iter(scores.values()))],
-        loc="outside upper center",
-        ncols=len(handles),
+        handles, [m.capitalize() for m in models], loc="outside upper center", ncols=len(models)
     )
     fig.supxlabel(METRICS[metric][1], fontsize=11, fontweight="bold")
 
@@ -187,7 +187,7 @@ def _plot_card(
         mesh : Image of the score, for the colorbar.
     """
     days = np.arange(1, len(values) + 1)
-    ax.set_facecolor("lightgray")
+    ax.set_facecolor(LAND)
     options = dict(cmap=cmap, vmin=limits[0], vmax=limits[1], rasterized=True)
 
     if values.ndim == 1:
@@ -224,12 +224,20 @@ def plot_cards(
         >>> cards = {("forecast", "skill"): {"temperature": s}, ("forecast", "ratio"): {"temperature": r}}
         >>> fig = plot_cards(cards, depth)  # s and r with shape (K, Z)
     """
+    assert len(cards) > 0, "ERROR - There is no score to plot."
+    assert all(metric in METRICS for _, metric in cards), "ERROR - Unknown metric in the columns."
     names = list(next(iter(cards.values())))
+    assert all(set(scores) == set(names) for scores in cards.values()), (
+        "ERROR - Every column must hold the same variables."
+    )
     cards = {
         key: {name: to_numpy(v) for name, v in scores.items()} for key, scores in cards.items()
     }
     heights = [0.35 if cards[next(iter(cards))][name].ndim == 1 else 1.05 for name in names]
     depth = None if depth is None else to_numpy(depth)
+    assert depth is not None or all(
+        v.ndim == 1 for scores in cards.values() for v in scores.values()
+    ), "ERROR - The depth is required for the scores (K, Z)."
 
     # The colors of a variable are shared by the columns of the same metric
     limits = {}
@@ -241,7 +249,7 @@ def plot_cards(
 
     fig = plt.figure(figsize=(4.5 * len(cards), sum(heights) + 0.3 * len(names) + 1.2))
     for c, (subfig, ((model, metric), scores)) in enumerate(
-        zip(fig.subfigures(1, len(cards)), cards.items(), strict=True)
+        zip(fig.subfigures(1, len(cards), squeeze=False)[0], cards.items(), strict=True)
     ):
         panels = subfig.subplots(
             len(names), 1, sharex=True, gridspec_kw={"height_ratios": heights}, squeeze=False

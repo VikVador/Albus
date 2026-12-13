@@ -10,15 +10,19 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from collections.abc import Callable, Sequence
+from matplotlib.colors import to_rgb
 from pathlib import Path
 from PIL import Image
 
+from albus.figures.style import LAND
+
 # fmt: off
 #
-# ----- Colors kept exact in the palette of a GIF: white, black, red (worst skill) and gray (land)
+# ----- Colors kept exact in the palette of a GIF: white, black, red (worst skill) and the land
 #
-_EXACT   = [(255, 255, 255), (0, 0, 0), (255, 0, 0), (211, 211, 211)]
-_SAMPLES = 8
+_EXACT   = [(255, 255, 255), (0, 0, 0), (255, 0, 0), tuple(round(255 * c) for c in to_rgb(LAND))]
+_SAMPLES = 16
+_STRIDE  = 2
 # fmt: on
 
 
@@ -50,9 +54,13 @@ def _palette(
         palette : Image holding the palette, to quantize the frames.
         colors  : Colors of the palette, as a flat list of red, green and blue values.
     """
-    # The palette is learned on a few frames spread over the animation, as the colors change along it
-    step = max(1, len(images) // _SAMPLES)
-    mosaic = Image.fromarray(np.concatenate(images[::step], axis=0))
+    # The palette is learned on a few frames spread over the animation, the last one included, as the colors change
+    chosen = np.unique(
+        np.linspace(0, len(images) - 1, min(len(images), _SAMPLES)).round().astype(int)
+    )
+    mosaic = Image.fromarray(
+        np.concatenate([images[i][::_STRIDE, ::_STRIDE] for i in chosen], axis=0)
+    )
 
     adaptive = 256 - len(_EXACT)
     learned = mosaic.quantize(colors=adaptive, dither=Image.Dither.NONE).getpalette()[
@@ -75,14 +83,17 @@ def gif(
 
     Arguments:
         frames   : Figures, or images (H, W, 3) in uint8, all of the same size in pixels.
-        path     : Path to the output `.gif` file.
-        duration : Time between two frames [s].
+        path     : Path to the output `.gif` file, identical consecutive frames being merged by their durations.
+        duration : Time between two frames [s], with a resolution of 10 ms.
 
     Example:
         >>> gif([fig_day_1, fig_day_2, fig_day_3], "forecast.gif", duration=0.3)
     """
     images = [frame if isinstance(frame, np.ndarray) else render(frame) for frame in frames]
     assert len(images) > 0, "ERROR - There is no frame to save."
+    assert all(image.dtype == np.uint8 for image in images), (
+        "ERROR - Every frame must be in uint8."
+    )
     assert len({image.shape for image in images}) == 1, (
         "ERROR - Every frame must have the same size."
     )
@@ -105,7 +116,7 @@ def gif(
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     pictures[0].save(
-        path, save_all=True, append_images=pictures[1:], duration=int(1000 * duration), loop=0
+        path, save_all=True, append_images=pictures[1:], duration=round(1000 * duration), loop=0
     )
 
 
@@ -130,10 +141,12 @@ def animate(
         >>> mesh = plot_field(ax, fields[0], lon, lat, "viridis", (0.0, 1.0))
         >>> animate(fig, lambda k: mesh.set_array(fields[k]), len(fields), "field.gif")
     """
-    images = []
-    for k in range(frames):
-        update(k)
-        images.append(render(fig))
+    try:
+        images = []
+        for k in range(frames):
+            update(k)
+            images.append(render(fig))
+    finally:
+        plt.close(fig)
 
-    plt.close(fig)
     gif(images, path, duration)
