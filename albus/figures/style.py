@@ -1,10 +1,11 @@
-r"""Style, colours and saving of the figures."""
+r"""Style, colors and saving of the figures."""
 
 __all__ = [
+    "GRID",
     "GROUPS",
-    "LAND",
+    "MISSING",
     "MODELS",
-    "MUTED",
+    "WIDTH",
     "save",
     "set_style",
 ]
@@ -15,29 +16,46 @@ from pathlib import Path
 
 # fmt: off
 #
-# ----- Colourblind-safe colours, grey for a reference and one colour per baseline of a forecast
+# ----- Colorblind-safe colors, light gray for the missing data inside a domain (outside it stays
+# ----- white) and one color per baseline of a forecast
 #
-GROUPS = ["#0072B2", "#E69F00", "#009E73", "#D55E00"]
-MUTED  = "#9a9a9a"
-LAND   = "lightgray"
-MODELS = {
+GROUPS  = ["#0072B2", "#E69F00", "#009E73", "#D55E00"]
+MISSING = "lightgray"
+MODELS  = {
     "persistence"    : "#808080",
     "climatology"    : "#000000",
-    "reconstruction" : "#009E73",
+    "reconstruction" : "#CC79A7",
 }
+#
+# ----- A very light grid on every panel, and one width for every figure, so that the text keeps
+# ----- its size once the figures are put in a page [in]
+#
+GRID  = dict(color="black", linewidth=0.5, alpha=0.1)
+WIDTH = 11.4
 # fmt: on
 
 
-def set_style() -> None:
-    r"""Set the style of every figure: sizes, mathematics in Computer Modern, no frame nor grid."""
+def set_style(
+    fontsize: float = 10.0,
+) -> None:
+    r"""Set the style of every figure: sizes, mathematics in Computer Modern, no frame nor grid.
+
+    Arguments:
+        fontsize : Size of the text [pt], titles, ticks and legends following it.
+
+    Example:
+        >>> set_style(fontsize=11)
+    """
     plt.rcParams.update({
-        "font.size": 10,
+        "font.size": fontsize,
         "mathtext.fontset": "cm",
-        "axes.titlesize": 10.5,
-        "axes.labelsize": 10,
-        "xtick.labelsize": 9,
-        "ytick.labelsize": 9,
-        "legend.fontsize": 9,
+        "axes.titlesize": fontsize + 0.5,
+        "axes.labelsize": fontsize,
+        "xtick.labelsize": fontsize - 1,
+        "ytick.labelsize": fontsize - 1,
+        "legend.fontsize": fontsize - 1,
+        "figure.titlesize": fontsize + 1,
+        "figure.labelsize": fontsize + 1,
         "legend.frameon": False,
         "axes.titlepad": 8,
         "axes.labelpad": 8,

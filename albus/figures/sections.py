@@ -21,10 +21,10 @@ def take(
         x     : Input tensor.
         dims  : Space-separated axis names describing the shape of `x`, e.g. "C Z Y X".
         axis  : Name of the axis to cut, e.g. "Z".
-        index : Position of the section along `axis`, or None for the mean along `axis`, ignoring NaNs.
+        index : Position of the section along `axis`, or None for the mean, ignoring NaNs.
 
     Returns:
-        Tensor without the axis `axis`, i.e. with the axes `drop(dims, axis)`.
+        section : Tensor without the axis `axis`, i.e. with the axes `drop(dims, axis)`.
 
     Example:
         >>> x = torch.randn(5, 48, 256, 576)  # (C, Z, Y, X)

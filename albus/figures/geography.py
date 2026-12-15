@@ -12,12 +12,14 @@ import numpy as np
 from cartopy.mpl.ticker import LatitudeFormatter, LongitudeFormatter
 from matplotlib.ticker import MaxNLocator
 
+from albus.figures.style import GRID
+
 
 def _ticks(
     low: float,
     high: float,
 ) -> np.ndarray:
-    r"""Choose about 4 round coordinates inside a range.
+    r"""Choose about 4 round coordinates inside a range, away from its ends.
 
     Arguments:
         low  : Lower end of the range [°].
@@ -28,7 +30,10 @@ def _ticks(
     """
     ticks = MaxNLocator(nbins=4, steps=[1, 2, 5, 10]).tick_values(low, high)
 
-    return ticks[(ticks >= low) & (ticks <= high)]
+    # A tick on an end would write its label over the neighbouring panel
+    margin = 0.02 * (high - low)
+
+    return ticks[(ticks > low + margin) & (ticks < high - margin)]
 
 
 def add_geography(
@@ -37,11 +42,11 @@ def add_geography(
     latitudes: bool = True,
     longitudes: bool = True,
 ) -> None:
-    r"""Zoom a cartopy map on a region and draw its coastlines, its rivers and its coordinates.
+    r"""Zoom a map on a region and draw its coastlines, rivers, coordinates and a light grid.
 
     Arguments:
         ax         : Cartopy axes to draw on.
-        extent     : Longitudes and latitudes of the region (lon_min, lon_max, lat_min, lat_max) [°].
+        extent     : Limits of the region (lon_min, lon_max, lat_min, lat_max) [°].
         latitudes  : Whether to show the latitudes.
         longitudes : Whether to show the longitudes.
 
@@ -51,7 +56,7 @@ def add_geography(
     """
     lon_min, lon_max, lat_min, lat_max = extent
 
-    # The finer the region, the finer the contours of Natural Earth (rivers are too sparse on the coarsest)
+    # The smaller the region, the finer the contours (the rivers are too sparse on the coarsest)
     span = max(lon_max - lon_min, lat_max - lat_min)
     scale = "10m" if span <= 30 else "50m" if span <= 100 else "110m"
 
@@ -65,10 +70,15 @@ def add_geography(
         ax.add_feature(feature.with_scale(scale), edgecolor="black", linewidth=0.5, zorder=3)
 
     # Only the rectangular projections have their coordinates on their axes
+    grid = dict(**GRID, zorder=2)
     if isinstance(ax.projection, ccrs.PlateCarree):
-        ax.set_xticks(_ticks(lon_min, lon_max), crs=ccrs.PlateCarree())
-        ax.set_yticks(_ticks(lat_min, lat_max), crs=ccrs.PlateCarree())
+        xticks, yticks = _ticks(lon_min, lon_max), _ticks(lat_min, lat_max)
+        ax.set_xticks(xticks, crs=ccrs.PlateCarree())
+        ax.set_yticks(yticks, crs=ccrs.PlateCarree())
         ax.xaxis.set_major_formatter(LongitudeFormatter())
         ax.yaxis.set_major_formatter(LatitudeFormatter())
+        ax.gridlines(xlocs=xticks, ylocs=yticks, **grid)
+    else:
+        ax.gridlines(**grid)
 
     ax.tick_params(labelleft=latitudes, labelbottom=longitudes)

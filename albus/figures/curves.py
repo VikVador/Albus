@@ -10,159 +10,169 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from matplotlib.collections import QuadMesh
+from matplotlib.colors import Colormap
 from matplotlib.lines import Line2D
+from matplotlib.ticker import FormatStrFormatter, FuncFormatter, MaxNLocator
 from torch import Tensor
 
 from albus.figures.fields import color_limits, set_depth
-from albus.figures.style import GROUPS, LAND, MODELS
-from albus.figures.variables import METRICS, title
+from albus.figures.style import GRID, GROUPS, MISSING, MODELS, WIDTH
+from albus.figures.variables import METRICS, describe, title
 from albus.tools import to_numpy
 
 # fmt: off
 #
-_LINE  = dict(linewidth=1.5, marker="o", markersize=3)
-_MARKS = dict(marker=[(-1, -0.5), (1, 0.5)], markersize=8, linestyle="none", color="black", markeredgewidth=1, clip_on=False)
+# ----- A curve is a line with dots, a constant (e.g. a climatology) a dashed line across a panel,
+# ----- and the curves beyond the 4 colors repeat them with other dashes
+#
+_LINE     = dict(linewidth=1.5, marker="o", markersize=3)
+_CONSTANT = dict(linestyle="--", marker="")
+_DASHES   = ["-", ":", "-."]
+#
+# ----- Label of the lead time, in days
+#
+_LEAD_TIME = "Lead Time $[\\mathrm{days}]$"
 # fmt: on
 
 
-def _color(
+def _style(
     name: str,
     index: int,
-) -> str:
-    r"""Choose the color of a model, its own if it is a baseline, else the one of its position.
+    constant: bool = False,
+) -> dict:
+    r"""Choose the line of a curve: the color of a baseline, else a color and dashes by position.
 
     Arguments:
-        name  : Name of the model, e.g. "persistence".
-        index : Position of the model among the models.
+        name     : Name of the curve, e.g. "persistence".
+        index    : Position of the curve among the curves.
+        constant : Whether the curve is a constant, drawn as a dashed line without dots.
 
     Returns:
-        color : Color of the model.
+        style : Options of the line, e.g. its color, dashes and marker.
     """
-    return MODELS.get(name, GROUPS[index % len(GROUPS)])
+    color = MODELS.get(name, GROUPS[index % len(GROUPS)])
+    dashes = _DASHES[index // len(GROUPS) % len(_DASHES)]
+
+    return _LINE | {"color": color, "linestyle": dashes} | (_CONSTANT if constant else {})
 
 
 def plot_curves(
     ax: plt.Axes,
-    curves: dict[str, Tensor | np.ndarray],
+    curves: dict[str, Tensor | np.ndarray | float],
     x: Tensor | np.ndarray | None = None,
     log: bool = False,
-    colors: dict[str, str] | None = None,
+    styles: dict[str, dict] | None = None,
 ) -> list[Line2D]:
     r"""Plot a curve per model against an ordered variable, the first model being drawn on top.
 
     Arguments:
         ax     : Axes to draw on.
-        curves : Values (K,) of each model, by its name, the baselines ("persistence", "climatology",
-                 "reconstruction") having their own colors.
+        curves : Values (K,) of each model, by name, or a constant drawn as a dashed line.
         x      : Abscissa (K,), e.g. the lead times or the wavenumbers, None for 1, 2, ..., K.
         log    : Whether both axes are logarithmic, e.g. for a power spectrum.
-        colors : Color of each model, by its name, None for the default ones.
+        styles : Options of the line of some models, by name, e.g. {"forecast": {"marker": "s"}}.
 
     Returns:
         lines : Line of each model.
 
     Example:
         >>> fig, ax = plt.subplots()
-        >>> lines = plot_curves(ax, {"forecast": skill, "persistence": baseline})
+        >>> lines = plot_curves(ax, {"forecast": skill, "climatology": 0.8})
     """
-    lines = []
+    lines, styles = [], styles or {}
     for i, (name, values) in enumerate(curves.items()):
         values = to_numpy(values)
-        abscissa = np.arange(1, len(values) + 1) if x is None else to_numpy(x)
-        color = _color(name, i) if colors is None else colors[name]
-        lines.append(
-            ax.plot(abscissa, values, color=color, zorder=len(curves) - i, label=name, **_LINE)[0]
-        )
+        style = _style(name, i, values.ndim == 0) | styles.get(name, {})
+        options = dict(zorder=len(curves) - i, label=name[0].upper() + name[1:], **style)
+        if values.ndim == 0:
+            lines.append(ax.axhline(float(values), **options))
+        else:
+            abscissa = np.arange(1, len(values) + 1) if x is None else to_numpy(x)
+            lines.append(ax.plot(abscissa, values, **options)[0])
 
     if log:
         ax.set_xscale("log")
         ax.set_yscale("log")
+        # The abscissa written in full, e.g. 10 and 100 km, as the depths
+        ax.xaxis.set_major_formatter(FormatStrFormatter("%g"))
+    ax.grid(**GRID)
 
     return lines
 
 
-def _break(
-    top: plt.Axes,
-    bottom: plt.Axes,
-) -> None:
-    r"""Join two axes stacked vertically by a break of their y axis, drawn as // on both sides.
-
-    Arguments:
-        top    : Upper axes.
-        bottom : Lower axes.
-    """
-    top.spines.bottom.set_visible(False)
-    bottom.spines.top.set_visible(False)
-    top.tick_params(axis="x", bottom=False, labelbottom=False)
-    top.plot([0, 1], [0, 0], transform=top.transAxes, **_MARKS)
-    bottom.plot([0, 1], [1, 1], transform=bottom.transAxes, **_MARKS)
-
-
 def plot_scores(
-    scores: dict[str, dict[str, Tensor | np.ndarray]],
-    layers: list[str] | None = None,
+    scores: dict[str, dict[str, Tensor | np.ndarray | float]],
     metric: str = "skill",
-    ncols: int = 4,
+    ncols: int = 3,
+    styles: dict[str, dict] | None = None,
 ) -> plt.Figure:
-    r"""Plot the score of each variable against the lead time, the models being compared on each panel.
+    r"""Plot the score of each variable against the lead time, one panel per variable.
 
     Arguments:
-        scores : Score (K,) or (K, L) of each model, by its name, for each variable, by its translated
-                 name, L being the number of layers (e.g. 0-200 m and below).
-        layers : Name of each of the L layers, stacked from the surface and joined by breaks of the y axis.
-        metric : Metric shown ("skill", "spread" or "ratio"), written below the figure.
+        scores : Score (K,) or constant of each curve, by name, for each variable, by name.
+        metric : Metric shown, a key of METRICS, written below the figure.
         ncols  : Number of panels per row.
+        styles : Options of the line of some curves, by name, e.g. {"forecast": {"marker": "s"}}.
 
     Returns:
-        fig : Figure with a panel per variable and a legend above.
+        fig : Figure with a panel per variable, sharing the lead time, and a legend above.
 
     Example:
-        >>> scores = {"temperature": {"forecast": f, "persistence": p}}  # (K,) each
+        >>> scores = {"temperature": {"forecast": f, "persistence": p, "climatology": 0.8}}
         >>> fig = plot_scores(scores)
     """
     assert len(scores) > 0, "ERROR - There is no score to plot."
     assert metric in METRICS, f"ERROR - Unknown metric '{metric}'."
-    n, depth = len(scores), len(layers or [None])
-    shapes = {to_numpy(v).shape[1:] for curves in scores.values() for v in curves.values()}
-    assert shapes <= {()} | ({(depth,)} if layers else set()), (
-        f"ERROR - Every score must be (K,) or (K, {depth}) for the layers {layers}, got {shapes}."
+    scores = {n: {m: to_numpy(v) for m, v in curves.items()} for n, curves in scores.items()}
+    assert all(v.ndim <= 1 for curves in scores.values() for v in curves.values()), (
+        "ERROR - Every score must be (K,) or a constant, e.g. averaged over a layer beforehand."
     )
+    lengths = {len(v) for curves in scores.values() for v in curves.values() if v.ndim == 1}
+    assert len(lengths) <= 1, "ERROR - Every score (K,) must have the same lead times."
 
-    # Each model keeps its color on every panel, in the order of their first appearance
+    # Each curve keeps its line on every panel, in the order of their first appearance
     models = list(dict.fromkeys(m for curves in scores.values() for m in curves))
-    colors = {m: _color(m, j) for j, m in enumerate(models)}
+    order, styles = {m: j for j, m in enumerate(models)}, styles or {}
+    days = np.arange(1, lengths.pop() + 1) if lengths else None
+    n = len(scores)
     ncols = min(n, ncols)
     nrows = -(-n // ncols)
-    fig = plt.figure(figsize=(3.4 * ncols, (1.5 + 0.7 * depth) * nrows + 0.8))
-    grid = fig.add_gridspec(nrows, ncols)
-
-    for i, (name, curves) in enumerate(scores.items()):
-        cell = grid[i // ncols, i % ncols].subgridspec(depth, 1, hspace=0.1)
-        panels = [fig.add_subplot(cell[0])]
-        panels += [fig.add_subplot(cell[k], sharex=panels[0]) for k in range(1, depth)]
-
-        for k, ax in enumerate(panels):
-            values = {
-                model: to_numpy(v) if v.ndim == 1 else to_numpy(v)[:, k]
-                for model, v in curves.items()
-            }
-            lines = plot_curves(ax, values, colors=colors)
-            ax.set_ylim(bottom=0)
-            ax.set_xticks(lines[0].get_xdata())
-            if layers is not None and i % ncols == 0:
-                ax.set_ylabel(layers[k], fontweight="bold")
-            if k > 0:
-                _break(panels[k - 1], ax)
-
-        panels[0].set_title(title(name), fontweight="bold")
-        if i + ncols >= n:
-            panels[-1].set_xlabel("Lead Time $[\\mathrm{days}]$")
-
-    handles = [Line2D([], [], color=colors[m], **_LINE) for m in models]
-    fig.legend(
-        handles, [m.capitalize() for m in models], loc="outside upper center", ncols=len(models)
+    fig, axes = plt.subplots(
+        nrows, ncols, figsize=(WIDTH, 2.6 * nrows + 1.0), sharex=True, squeeze=False
     )
-    fig.supxlabel(METRICS[metric][1], fontsize=11, fontweight="bold")
+    # Room between the rows, so that a title does not touch the lead times above
+    fig.get_layout_engine().set(h_pad=0.1, hspace=0.06)
+
+    handles = {}
+    for ax in axes.flat[n:]:
+        ax.set_visible(False)
+    for i, (ax, (name, curves)) in enumerate(zip(axes.flat, scores.items(), strict=False)):
+        lines = plot_curves(
+            ax,
+            curves,
+            styles={
+                m: _style(m, order[m], v.ndim == 0) | styles.get(m, {}) for m, v in curves.items()
+            },
+        )
+        for line in lines:
+            handles.setdefault(line.get_label(), line)
+        # From zero, with some room above the highest curve
+        ax.set_ylim(0, 1.05 * max(np.nanmax(v) for v in curves.values()))
+        if days is not None:
+            ax.set_xticks(days)
+        ax.set_title(title(name), fontweight="bold")
+        # The lead time only on the last row, even above an empty slot
+        if i // ncols == nrows - 1:
+            ax.set_xlabel(_LEAD_TIME)
+        else:
+            ax.tick_params(labelbottom=False)
+
+    # At most 4 curves per row of the legend, so that it stays within the figure
+    labels = [m[0].upper() + m[1:] for m in models]
+    fig.legend(
+        [handles[m] for m in labels], labels, loc="outside upper center", ncols=min(len(models), 4)
+    )
+    fig.supxlabel(METRICS[metric][1], fontweight="bold")
 
     return fig
 
@@ -170,9 +180,10 @@ def plot_scores(
 def _plot_card(
     ax: plt.Axes,
     values: np.ndarray,
-    cmap: str,
+    cmap: Colormap | str,
     limits: tuple[float, float],
     depth: np.ndarray | None,
+    power: int = 0,
 ) -> QuadMesh:
     r"""Plot a score against the lead time, as a band of numbers or as a field of the depth.
 
@@ -182,12 +193,14 @@ def _plot_card(
         cmap   : Colormap of the score.
         limits : Lower and upper limits of the colors.
         depth  : Depth of each level (Z,) [m], None for a score (K,).
+        power  : Power of ten dividing the numbers written, e.g. -4 to write 1.3 for 0.00013.
 
     Returns:
         mesh : Image of the score, for the colorbar.
     """
-    days = np.arange(1, len(values) + 1)
-    ax.set_facecolor(LAND)
+    days, small = np.arange(1, len(values) + 1), plt.rcParams["font.size"] - 2
+    ax.set_facecolor(MISSING)
+    ax.spines[["top", "right"]].set_visible(True)
     options = dict(cmap=cmap, vmin=limits[0], vmax=limits[1], rasterized=True)
 
     if values.ndim == 1:
@@ -195,7 +208,12 @@ def _plot_card(
         ax.set_yticks([])
         for day, value in zip(days, values, strict=True):
             if np.isfinite(value):
-                ax.text(day, 0.5, f"{value:.2g}", ha="center", va="center", fontsize=7)
+                # White on the dark cells, black on the light ones
+                red, green, blue, _ = mesh.cmap(mesh.norm(value))
+                dark = 0.299 * red + 0.587 * green + 0.114 * blue < 0.5
+                color = "white" if dark else "black"
+                text = f"{value / 10**power:.2g}"
+                ax.text(day, 0.5, text, ha="center", va="center", fontsize=small, color=color)
     else:
         mesh = ax.pcolormesh(days, depth, values.T, shading="nearest", **options)
         set_depth(ax, depth)
@@ -205,64 +223,122 @@ def _plot_card(
     return mesh
 
 
+def _label(
+    name: str,
+    power: int,
+) -> str:
+    r"""Write the name of a variable above its unit, scaled by a power of ten if any.
+
+    Arguments:
+        name  : Translated name of the variable, e.g. "sea_surface_height".
+        power : Power of ten of the numbers, e.g. -3 for a unit of [10^-3 m].
+
+    Returns:
+        label : Name and unit on two lines.
+    """
+    if power == 0:
+        return title(name).replace(" $", "\n$")
+
+    variable = describe(name)
+    return f"{variable.label}\n$[10^{{{power}}}\\,\\mathrm{{{variable.unit}}}]$"
+
+
+def _power(
+    values: np.ndarray,
+) -> int:
+    r"""Choose the power of ten of the numbers of a score, 0 unless they are very small or large.
+
+    Arguments:
+        values : Values of the score, of any shape.
+
+    Returns:
+        power : Power of ten of the smallest positive value, e.g. -4 for 0.00048 written 4.8.
+    """
+    positive = values[np.isfinite(values) & (values > 0)]
+    if positive.size == 0 or 0.01 <= positive.max() < 1000:
+        return 0
+
+    return int(np.floor(np.log10(positive.min())))
+
+
 def plot_cards(
     cards: dict[tuple[str, str], dict[str, Tensor | np.ndarray]],
     depth: Tensor | np.ndarray | None = None,
 ) -> plt.Figure:
-    r"""Plot the metrics of the variables against the lead time (and the depth), one column per metric.
+    r"""Plot the metrics of the variables against the lead time (and depth), one column per metric.
 
     Arguments:
-        cards : Score (K,) or (K, Z) of each variable, by its translated name, for each column, by its
-                (model, metric) with the metric "skill", "spread" or "ratio", e.g. ("forecast", "skill")
-                and ("reconstruction", "skill"). Columns of the same metric share their colors.
+        cards : Score (K,) or (K, Z) of each variable, by name, for each (model, metric) column.
         depth : Depth of each level (Z,) [m], required for the scores (K, Z).
 
     Returns:
-        fig : Figure with a row per variable (a band of numbers for a score (K,)) and a column per metric, NaN in gray.
+        fig : Figure with a row per variable and a column per metric, NaN in gray.
 
     Example:
-        >>> cards = {("forecast", "skill"): {"temperature": s}, ("forecast", "ratio"): {"temperature": r}}
+        >>> cards = {("forecast", "skill"): {"oxygen": s}, ("forecast", "ratio"): {"oxygen": r}}
         >>> fig = plot_cards(cards, depth)  # s and r with shape (K, Z)
     """
     assert len(cards) > 0, "ERROR - There is no score to plot."
     assert all(metric in METRICS for _, metric in cards), "ERROR - Unknown metric in the columns."
-    names = list(next(iter(cards.values())))
+    (first_model, _), first = next(iter(cards.items()))
+    names = list(first)
     assert all(set(scores) == set(names) for scores in cards.values()), (
         "ERROR - Every column must hold the same variables."
     )
     cards = {
         key: {name: to_numpy(v) for name, v in scores.items()} for key, scores in cards.items()
     }
-    heights = [0.35 if cards[next(iter(cards))][name].ndim == 1 else 1.05 for name in names]
+    heights = [0.35 if np.ndim(first[name]) == 1 else 1.05 for name in names]
     depth = None if depth is None else to_numpy(depth)
     assert depth is not None or all(
         v.ndim == 1 for scores in cards.values() for v in scores.values()
     ), "ERROR - The depth is required for the scores (K, Z)."
 
-    # The colors of a variable are shared by the columns of the same metric
-    limits = {}
+    # The colors of a variable start at 0 and are shared by the columns of the same metric
+    highs = {}
     for (_, metric), scores in cards.items():
         for name, values in scores.items():
-            old = limits.get((name, metric), (0.0, 0.0))
-            new = (0.0, 2.0) if metric == "ratio" else color_limits(values, positive=True)
-            limits[(name, metric)] = (0.0, max(old[1], new[1]))
+            high = 2.0 if metric == "ratio" else color_limits(values, positive=True)[1]
+            highs[(name, metric)] = max(highs.get((name, metric), 0.0), high)
 
-    fig = plt.figure(figsize=(4.5 * len(cards), sum(heights) + 0.3 * len(names) + 1.2))
+    # A very small or large score is written in a multiple of its unit, e.g. [10^-3 m], shared by
+    # the columns of the variable, the ratio having no unit
+    powers = {
+        name: _power(
+            np.concatenate(
+                [v[name].ravel() for (_, m), v in cards.items() if m != "ratio"] or [[]]
+            )
+        )
+        for name in names
+    }
+
+    # The first column also holds the names of the variables, so it is wider
+    widths = [1.4] + [1.0] * (len(cards) - 1)
+    fig = plt.figure(figsize=(WIDTH, sum(heights) + 0.3 * len(names) + 1.2))
+    subfigs = fig.subfigures(1, len(cards), squeeze=False, width_ratios=widths)[0]
     for c, (subfig, ((model, metric), scores)) in enumerate(
-        zip(fig.subfigures(1, len(cards), squeeze=False)[0], cards.items(), strict=True)
+        zip(subfigs, cards.items(), strict=True)
     ):
         panels = subfig.subplots(
             len(names), 1, sharex=True, gridspec_kw={"height_ratios": heights}, squeeze=False
         )[:, 0]
 
         for ax, name in zip(panels, names, strict=True):
-            mesh = _plot_card(ax, scores[name], METRICS[metric][0], limits[(name, metric)], depth)
-            subfig.colorbar(
+            power = 0 if metric == "ratio" else powers[name]
+            limits = (0.0, highs[(name, metric)])
+            mesh = _plot_card(ax, scores[name], METRICS[metric][0], limits, depth, power)
+            bar = subfig.colorbar(
                 mesh, ax=ax, location="right", aspect=10 if scores[name].ndim == 1 else 20
             )
+            # Few ticks, written in the multiple of the unit of the variable
+            bar.ax.yaxis.set_major_locator(MaxNLocator(nbins=3 if scores[name].ndim == 1 else 5))
+            if power != 0:
+                bar.ax.yaxis.set_major_formatter(
+                    FuncFormatter(lambda v, _, p=power: f"{v / 10**p:g}")
+                )
             if c == 0:
                 ax.set_ylabel(
-                    title(name).replace(" $", "\n$"),
+                    _label(name, powers[name]),
                     rotation=0,
                     ha="right",
                     va="center",
@@ -271,8 +347,10 @@ def plot_cards(
             if scores[name].ndim > 1 and c > 0:
                 ax.tick_params(labelleft=False)
 
-        panels[-1].set_xlabel("Lead Time $[\\mathrm{days}]$")
-        prefix = "" if model == next(iter(cards))[0] else f"{model.capitalize()} "
+        panels[-1].set_xlabel(_LEAD_TIME)
+        subfig.align_ylabels(panels)
+        # The model is named only when it differs from the first column
+        prefix = "" if model == first_model else f"{model[0].upper() + model[1:]} "
         subfig.suptitle(f"{prefix}{METRICS[metric][1]}", fontweight="bold")
 
     return fig
