@@ -1,11 +1,12 @@
 Tutorials
 =========
 
-The tutorials go through every metric of the library, one page per module, on a small sample of a real forecast.
+The tutorials go through every metric of the library, one page per module, on a small sample of a real forecast, then through its figures.
 
 * :doc:`Metrics <tutorials/metrics>`: errors, skill and spread of an ensemble, CRPS and power spectra.
 * :doc:`Ocean <tutorials/ocean>`: hypoxia detection scores, with their ROC and precision-recall curves.
 * :doc:`Visuals <tutorials/visuals>`: PSNR, SSIM, and the Fréchet and kernel inception distances (FID, KID).
+* :doc:`Figures <tutorials/figures>`: fields on maps and sections, scores against the lead time, and animations of an ensemble.
 
 Sample data
 -----------
@@ -31,4 +32,4 @@ The axes are the lead time `T`, the ensemble members `N`, the depths `C`, and th
 
    **Oxygen at the surface on the last day of the forecast.** The ground truth and two of the four members, with colours limited to the 2% and 98% quantiles of the three fields. The sample has no coordinates, so the axes are the indices of the grid.
 
-The figures of the tutorials are drawn by `docs/figures.py <https://github.com/VikVador/albus/blob/main/docs/figures.py>`_, which runs every example of these pages on the sample.
+The figures of the metrics, ocean and visuals tutorials are drawn by `docs/figures.py <https://github.com/VikVador/albus/blob/main/docs/figures.py>`_, which runs every example of these pages on the sample.
