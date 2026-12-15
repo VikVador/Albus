@@ -41,3 +41,26 @@ The two thresholds apply to the truth and to the forecast. With `thresholds_curv
    :width: 80%
 
    **ROC and precision-recall curves on the last day.** Each point is one of the 20 thresholds swept over the forecast, one line per depth, with the area under each curve in the legend. On the left, the grey diagonal is a random classifier.
+
+Masks
+-----
+
+Scores are often computed over a part of the ocean only: a layer of depth, or the water columns of the shelf. The functions of :mod:`albus.ocean.masks` build these masks from the land-sea mask (Z, Y, X) and the depth of each level, to give to the argument `mask` of any metric.
+
+* :func:`~albus.ocean.masks.bathymetry` is the depth of the deepest wet level of each column, 0 on land.
+* :func:`~albus.ocean.masks.mask_layer` keeps the levels between two depths, e.g. the upper 150 m.
+* :func:`~albus.ocean.masks.mask_columns` keeps the columns whose bathymetry is in a range, e.g. the shelf (shallower than 200 m) or the coasts (shallower than 80 m).
+
+The sample data has no depth axis, so this example assumes a truth `x` and a forecast `y` of shape (T, Z, Y, X).
+
+.. code-block:: python
+
+   from albus.metrics import root_mean_square_error
+   from albus.ocean import mask_columns, mask_layer
+
+   upper = mask_layer(mask, depth, 0, 150)                # (Z, Y, X), the upper 150 m
+   shelf = mask_columns(mask, depth, deepest=200)         # (Z, Y, X), the shelf
+   basin = mask_columns(mask, depth, shallowest=200)      # (Z, Y, X), the deep basin
+
+   rmse = root_mean_square_error(x, y, "T Z Y X", "Z Y X", mask=upper)          # (T,)
+   rmse = root_mean_square_error(x, y, "T Y X", "Y X", mask=shelf[0])           # (T,), at the surface
