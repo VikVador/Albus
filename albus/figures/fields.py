@@ -2,6 +2,7 @@ r"""Fields on a map or on a vertical section, one panel per variable."""
 
 __all__ = [
     "color_limits",
+    "colorbar_ticks",
     "fit_height",
     "masked",
     "panel_height",
@@ -16,9 +17,16 @@ import numpy as np
 import torch
 
 from cartopy.mpl.geoaxes import GeoAxes
+from matplotlib.axis import Axis
 from matplotlib.collections import QuadMesh
 from matplotlib.colors import Colormap, ListedColormap, LogNorm, Normalize
-from matplotlib.ticker import FormatStrFormatter, LogLocator, MaxNLocator, NullFormatter
+from matplotlib.ticker import (
+    FormatStrFormatter,
+    LogLocator,
+    MaxNLocator,
+    NullFormatter,
+    ScalarFormatter,
+)
 from torch import Tensor
 
 from albus.figures.geography import add_geography
@@ -339,13 +347,7 @@ def plot_fields(
         bar = fig.colorbar(
             meshes[0], ax=panels, location="bottom", aspect=30, shrink=1.0, pad=0.05 / len(panels)
         )
-        # At most 6 ticks, so that long numbers do not overlap, written in full on a log scale
-        if name in log:
-            bar.ax.xaxis.set_major_locator(LogLocator(subs=(1.0, 2.0, 5.0)))
-            bar.ax.xaxis.set_major_formatter(FormatStrFormatter("%g"))
-            bar.ax.xaxis.set_minor_formatter(NullFormatter())
-        else:
-            bar.ax.xaxis.set_major_locator(MaxNLocator(nbins=6))
+        colorbar_ticks(bar.ax.xaxis, log=name in log)
 
     if metric is not None:
         fig.supxlabel(METRICS[metric][1], fontweight="bold")
@@ -353,6 +355,28 @@ def plot_fields(
         fit_height(fig, nrows)
 
     return fig
+
+
+def colorbar_ticks(axis: Axis, log: bool = False) -> None:
+    r"""Place and write the ticks of a colorbar, so that they never overlap.
+
+    Arguments:
+        axis : Axis of the colorbar holding its values, e.g. `bar.ax.xaxis` for a horizontal colorbar.
+        log  : Whether the colorbar has a logarithmic scale.
+
+    Example:
+        >>> colorbar_ticks(bar.ax.xaxis)
+    """
+    # Written in full on a log scale, with a common power of ten outside [0.01, 1000] on a linear one
+    if log:
+        axis.set_major_locator(LogLocator(subs=(1.0, 2.0, 5.0)))
+        axis.set_major_formatter(FormatStrFormatter("%g"))
+        axis.set_minor_formatter(NullFormatter())
+    else:
+        formatter = ScalarFormatter(useMathText=True)
+        formatter.set_powerlimits((-2, 3))
+        axis.set_major_locator(MaxNLocator(nbins=6))
+        axis.set_major_formatter(formatter)
 
 
 def fit_height(
@@ -368,13 +392,15 @@ def fit_height(
     Example:
         >>> fit_height(fig, nrows=3)
     """
-    ax = fig.axes[0]
-    for _ in range(3):
+    # The constrained layout moves a little at each draw, so the height is fitted until two draws agree
+    ax, settled = fig.axes[0], 0
+    for _ in range(12):
         fig.draw_without_rendering()
         cell, used = ax.get_position(original=True), ax.get_position()
         height = fig.get_figheight()
         # A map too short for its cell leaves empty space, a map too narrow needs more height
         missing = (used.height * cell.width / used.width - cell.height) * height
-        if abs(missing) < 0.01:
+        settled = settled + 1 if abs(missing) < 0.005 else 0
+        if settled == 2:
             break
         fig.set_figheight(height + nrows * missing)

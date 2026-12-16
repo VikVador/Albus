@@ -639,3 +639,28 @@ def test_plot_field_section_draws_the_edge_of_the_domain(sea: dict) -> None:
     edges = [c for c in ax.collections if hasattr(c, "levels")]
     assert len(edges) == 1 and matplotlib.colors.same_color(edges[0].get_edgecolor()[0], "black")
     plt.close(fig)
+
+
+def test_plot_fields_colorbars_as_wide_as_maps(sea: dict) -> None:
+    r"""Draws the colorbars of maps of small values as wide as their maps, with a common power of ten."""
+    fields = {name: 1e-3 * f[0].abs() for name, f in sea["fields"].items()}
+    fig = plot_fields(fields, sea["lon"], sea["lat"], projection=ccrs.PlateCarree(), ncols=2)
+    fig.draw_without_rendering()
+    maps = [ax for ax in fig.axes if ax.get_label() != "<colorbar>"]
+    bars = [ax for ax in fig.axes if ax.get_label() == "<colorbar>"]
+    for ax, bar in zip(maps, bars, strict=True):
+        assert abs(ax.get_position().width - bar.get_position().width) * fig.get_figwidth() < 0.01
+        assert bar.xaxis.get_major_formatter().get_offset() != ""
+    plt.close(fig)
+
+
+def test_colorbar_ticks_log_written_in_full() -> None:
+    r"""Writes the ticks of a logarithmic colorbar in full, without a power of ten."""
+    fig, ax = plt.subplots()
+    mesh = ax.pcolormesh(np.logspace(-1, 1, 16).reshape(4, 4), norm=matplotlib.colors.LogNorm())
+    bar = fig.colorbar(mesh, location="bottom")
+    colorbar_ticks(bar.ax.xaxis, log=True)
+    fig.draw_without_rendering()
+    labels = [t.get_text() for t in bar.ax.xaxis.get_ticklabels() if t.get_text()]
+    assert "1" in labels and all("10^" not in label for label in labels)
+    plt.close(fig)
