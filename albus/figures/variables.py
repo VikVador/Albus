@@ -99,12 +99,14 @@ def describe(name: str) -> Variable:
 def title(
     name: str,
     unit: bool = True,
+    power: int = 0,
 ) -> str:
     r"""Write the title of a variable, its unit being between upright brackets.
 
     Arguments:
-        name : Translated name of the variable, e.g. "temperature".
-        unit : Whether to write the unit, `[-]` standing for a quantity without unit.
+        name  : Translated name of the variable, e.g. "temperature".
+        unit  : Whether to write the unit, `[-]` standing for a quantity without unit.
+        power : Power of ten of the unit, e.g. -3 for [10^-3 m].
 
     Returns:
         title : Label of the variable followed by its unit.
@@ -112,9 +114,15 @@ def title(
     Example:
         >>> title("temperature")
         'Temperature $[\\mathrm{^\\circ C}]$'
+        >>> title("sea_surface_height", power=-3)
+        'Sea Surface Height $[10^{-3}\\,\\mathrm{m}]$'
     """
     variable = describe(name)
     if not unit:
         return f"{variable.label} $[-]$"
 
-    return f"{variable.label} $[\\mathrm{{{variable.unit}}}]$" if variable.unit else variable.label
+    scale = f"10^{{{power}}}" if power != 0 else ""
+    symbol = f"\\mathrm{{{variable.unit}}}" if variable.unit else ""
+    units = "\\,".join(u for u in (scale, symbol) if u)
+
+    return f"{variable.label} $[{units}]$" if units else variable.label

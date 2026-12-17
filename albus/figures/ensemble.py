@@ -19,6 +19,7 @@ from albus.figures.fields import (
     masked,
     panel_height,
     plot_field,
+    power_of_ten,
 )
 from albus.figures.style import WIDTH
 from albus.figures.variables import ERROR, describe, title
@@ -111,8 +112,9 @@ def plot_ensemble(
 
     clock = axes[0].set_title("")
     bar = fig.colorbar(meshes[0], ax=axes, location="bottom", aspect=60, shrink=1.0)
-    bar.set_label(title(variable), fontweight="bold")
-    colorbar_ticks(bar.ax.xaxis)
+    power = power_of_ten(np.array(limits))
+    bar.set_label(title(variable, power=power), fontweight="bold")
+    colorbar_ticks(bar.ax.xaxis, power)
     fields = list(panels.values())
 
     if difference:

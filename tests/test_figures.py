@@ -92,6 +92,7 @@ def test_describe_and_title() -> None:
         describe("my_tracer")
     assert title("temperature") == "Temperature $[\\mathrm{^\\circ C}]$"
     assert title("salinity", unit=False).endswith("$[-]$")
+    assert title("sea_surface_height", power=-3) == "Sea Surface Height $[10^{-3}\\,\\mathrm{m}]$"
 
 
 def test_plot_field_masks_land(sea: dict) -> None:
@@ -641,8 +642,9 @@ def test_plot_field_section_draws_the_edge_of_the_domain(sea: dict) -> None:
     plt.close(fig)
 
 
+@pytest.mark.integration
 def test_plot_fields_colorbars_as_wide_as_maps(sea: dict) -> None:
-    r"""Draws the colorbars of maps of small values as wide as their maps, with a common power of ten."""
+    r"""Draws the colorbars as wide as their maps, small values in a multiple of their unit."""
     fields = {name: 1e-3 * f[0].abs() for name, f in sea["fields"].items()}
     fig = plot_fields(fields, sea["lon"], sea["lat"], projection=ccrs.PlateCarree(), ncols=2)
     fig.draw_without_rendering()
@@ -650,8 +652,22 @@ def test_plot_fields_colorbars_as_wide_as_maps(sea: dict) -> None:
     bars = [ax for ax in fig.axes if ax.get_label() == "<colorbar>"]
     for ax, bar in zip(maps, bars, strict=True):
         assert abs(ax.get_position().width - bar.get_position().width) * fig.get_figwidth() < 0.01
-        assert bar.xaxis.get_major_formatter().get_offset() != ""
+        assert "10^{-" in ax.get_title()
+        assert all(
+            float(t.get_text().replace("\N{MINUS SIGN}", "-")) == 0
+            or abs(float(t.get_text().replace("\N{MINUS SIGN}", "-"))) >= 0.1
+            for t in bar.xaxis.get_ticklabels()
+            if t.get_text()
+        )
     plt.close(fig)
+
+
+def test_power_of_ten_only_for_small_or_large_values() -> None:
+    r"""Gives the power of the smallest magnitude for small or large values, else 0."""
+    assert power_of_ten(np.array([0.0012, -0.03, np.nan])) == -3
+    assert power_of_ten(np.array([2500.0, 8000.0])) == 3
+    assert power_of_ten(np.array([0.2, 35.0])) == 0
+    assert power_of_ten(np.array([0.0, np.nan])) == 0
 
 
 def test_colorbar_ticks_log_written_in_full() -> None:
