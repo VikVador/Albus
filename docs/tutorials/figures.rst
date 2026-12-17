@@ -38,7 +38,7 @@ Each variable has a name, a unit and a colormap in :data:`~albus.figures.VARIABL
 Maps and sections
 -----------------
 
-:func:`~albus.figures.plot_fields` draws one panel per variable, each with its colormap and its colorbar, limited to the 2% and 98% quantiles. The mask leaves the land white, and a NaN inside the domain (e.g. under clouds) is gray.
+:func:`~albus.figures.plot_fields` draws one panel per variable, each with its colormap and its colorbar, limited to the 2% and 98% quantiles. The mask leaves the land white, and a NaN inside the domain (e.g. under clouds) is gray. Very small or very large values are written in a multiple of their unit, e.g. [10⁻³ m], as on the score cards.
 
 .. code-block:: python
 

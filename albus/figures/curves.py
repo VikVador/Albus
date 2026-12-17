@@ -12,12 +12,12 @@ import numpy as np
 from matplotlib.collections import QuadMesh
 from matplotlib.colors import Colormap
 from matplotlib.lines import Line2D
-from matplotlib.ticker import FormatStrFormatter, FuncFormatter, MaxNLocator
+from matplotlib.ticker import FormatStrFormatter
 from torch import Tensor
 
-from albus.figures.fields import color_limits, set_depth
+from albus.figures.fields import color_limits, colorbar_ticks, power_of_ten, set_depth
 from albus.figures.style import GRID, GROUPS, MISSING, MODELS, WIDTH
-from albus.figures.variables import METRICS, describe, title
+from albus.figures.variables import METRICS, title
 from albus.tools import to_numpy
 
 # fmt: off
@@ -223,44 +223,6 @@ def _plot_card(
     return mesh
 
 
-def _label(
-    name: str,
-    power: int,
-) -> str:
-    r"""Write the name of a variable above its unit, scaled by a power of ten if any.
-
-    Arguments:
-        name  : Translated name of the variable, e.g. "sea_surface_height".
-        power : Power of ten of the numbers, e.g. -3 for a unit of [10^-3 m].
-
-    Returns:
-        label : Name and unit on two lines.
-    """
-    if power == 0:
-        return title(name).replace(" $", "\n$")
-
-    variable = describe(name)
-    return f"{variable.label}\n$[10^{{{power}}}\\,\\mathrm{{{variable.unit}}}]$"
-
-
-def _power(
-    values: np.ndarray,
-) -> int:
-    r"""Choose the power of ten of the numbers of a score, 0 unless they are very small or large.
-
-    Arguments:
-        values : Values of the score, of any shape.
-
-    Returns:
-        power : Power of ten of the smallest positive value, e.g. -4 for 0.00048 written 4.8.
-    """
-    positive = values[np.isfinite(values) & (values > 0)]
-    if positive.size == 0 or 0.01 <= positive.max() < 1000:
-        return 0
-
-    return int(np.floor(np.log10(positive.min())))
-
-
 def plot_cards(
     cards: dict[tuple[str, str], dict[str, Tensor | np.ndarray]],
     depth: Tensor | np.ndarray | None = None,
@@ -304,7 +266,7 @@ def plot_cards(
     # A very small or large score is written in a multiple of its unit, e.g. [10^-3 m], shared by
     # the columns of the variable, the ratio having no unit
     powers = {
-        name: _power(
+        name: power_of_ten(
             np.concatenate(
                 [v[name].ravel() for (_, m), v in cards.items() if m != "ratio"] or [[]]
             )
@@ -331,14 +293,11 @@ def plot_cards(
                 mesh, ax=ax, location="right", aspect=10 if scores[name].ndim == 1 else 20
             )
             # Few ticks, written in the multiple of the unit of the variable
-            bar.ax.yaxis.set_major_locator(MaxNLocator(nbins=3 if scores[name].ndim == 1 else 5))
-            if power != 0:
-                bar.ax.yaxis.set_major_formatter(
-                    FuncFormatter(lambda v, _, p=power: f"{v / 10**p:g}")
-                )
+            colorbar_ticks(bar.ax.yaxis, power, nbins=3 if scores[name].ndim == 1 else 5)
             if c == 0:
+                # The name of the variable above its unit
                 ax.set_ylabel(
-                    _label(name, powers[name]),
+                    title(name, power=powers[name]).replace(" $", "\n$"),
                     rotation=0,
                     ha="right",
                     va="center",

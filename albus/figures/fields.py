@@ -2,11 +2,13 @@ r"""Fields on a map or on a vertical section, one panel per variable."""
 
 __all__ = [
     "color_limits",
+    "colorbar_ticks",
     "fit_height",
     "masked",
     "panel_height",
     "plot_field",
     "plot_fields",
+    "power_of_ten",
     "set_depth",
 ]
 
@@ -16,9 +18,16 @@ import numpy as np
 import torch
 
 from cartopy.mpl.geoaxes import GeoAxes
+from matplotlib.axis import Axis
 from matplotlib.collections import QuadMesh
 from matplotlib.colors import Colormap, ListedColormap, LogNorm, Normalize
-from matplotlib.ticker import FormatStrFormatter, LogLocator, MaxNLocator, NullFormatter
+from matplotlib.ticker import (
+    FormatStrFormatter,
+    FuncFormatter,
+    LogLocator,
+    MaxNLocator,
+    NullFormatter,
+)
 from torch import Tensor
 
 from albus.figures.geography import add_geography
@@ -302,6 +311,8 @@ def plot_fields(
                 else color_limits(stack, positive=True, log=name in log)
             )
 
+        # Very small or large values are written in a multiple of the unit, e.g. [10^-3 m]
+        power = 0 if name in log or metric == "ratio" else power_of_ten(np.array(limits))
         column, meshes, panels = i % ncols, [], []
         for k in range(r):
             row = k if r > 1 else i // ncols
@@ -328,7 +339,7 @@ def plot_fields(
             panels.append(ax)
 
             if k == 0:
-                ax.set_title(title(name, unit=metric != "ratio"), fontweight="bold")
+                ax.set_title(title(name, metric != "ratio", power), fontweight="bold")
             # The name of the row, above the depth on a section
             if column == 0 and rows is not None:
                 ax.set_ylabel(f"{rows[k]}\nDepth $[\\mathrm{{m}}]$" if vertical else rows[k])
@@ -339,13 +350,7 @@ def plot_fields(
         bar = fig.colorbar(
             meshes[0], ax=panels, location="bottom", aspect=30, shrink=1.0, pad=0.05 / len(panels)
         )
-        # At most 6 ticks, so that long numbers do not overlap, written in full on a log scale
-        if name in log:
-            bar.ax.xaxis.set_major_locator(LogLocator(subs=(1.0, 2.0, 5.0)))
-            bar.ax.xaxis.set_major_formatter(FormatStrFormatter("%g"))
-            bar.ax.xaxis.set_minor_formatter(NullFormatter())
-        else:
-            bar.ax.xaxis.set_major_locator(MaxNLocator(nbins=6))
+        colorbar_ticks(bar.ax.xaxis, power, log=name in log)
 
     if metric is not None:
         fig.supxlabel(METRICS[metric][1], fontweight="bold")
@@ -353,6 +358,58 @@ def plot_fields(
         fit_height(fig, nrows)
 
     return fig
+
+
+def power_of_ten(
+    values: Tensor | np.ndarray,
+) -> int:
+    r"""Choose the power of ten of a unit, 0 unless the values are very small or very large.
+
+    Arguments:
+        values : Values, of any shape, NaN where undefined.
+
+    Returns:
+        power : Power of ten of the smallest positive magnitude, e.g. -4 for 0.00048 written 4.8.
+
+    Example:
+        >>> power_of_ten(np.array([0.0012, 0.03]))
+        -3
+    """
+    values = np.abs(to_numpy(values))
+    positive = values[np.isfinite(values) & (values > 0)]
+    if positive.size == 0 or 0.1 <= positive.max() < 1000:
+        return 0
+
+    return int(np.floor(np.log10(positive.min())))
+
+
+def colorbar_ticks(
+    axis: Axis,
+    power: int = 0,
+    log: bool = False,
+    nbins: int = 6,
+) -> None:
+    r"""Place and write the ticks of a colorbar, so that they never overlap.
+
+    Arguments:
+        axis  : Axis of the colorbar holding its values, e.g. `bar.ax.xaxis` when horizontal.
+        power : Power of ten of the unit, dividing the ticks, e.g. -3 to write 0.002 as 2.
+        log   : Whether the colorbar has a logarithmic scale, its ticks being then written in full.
+        nbins : Largest number of ticks on a linear scale.
+
+    Example:
+        >>> colorbar_ticks(bar.ax.xaxis, power=-3)
+    """
+    if log:
+        axis.set_major_locator(LogLocator(subs=(1.0, 2.0, 5.0)))
+        axis.set_major_formatter(FormatStrFormatter("%g"))
+        axis.set_minor_formatter(NullFormatter())
+    else:
+        # Round steps, and the minus sign of matplotlib rather than a hyphen
+        axis.set_major_locator(MaxNLocator(nbins=nbins, steps=[1, 2, 2.5, 5, 10]))
+        axis.set_major_formatter(
+            FuncFormatter(lambda v, _: f"{v / 10**power:g}".replace("-", "\N{MINUS SIGN}"))
+        )
 
 
 def fit_height(
@@ -368,13 +425,15 @@ def fit_height(
     Example:
         >>> fit_height(fig, nrows=3)
     """
-    ax = fig.axes[0]
-    for _ in range(3):
+    # The constrained layout moves a little at each draw, so the height is fitted until it settles
+    ax, settled = fig.axes[0], 0
+    for _ in range(12):
         fig.draw_without_rendering()
         cell, used = ax.get_position(original=True), ax.get_position()
         height = fig.get_figheight()
         # A map too short for its cell leaves empty space, a map too narrow needs more height
         missing = (used.height * cell.width / used.width - cell.height) * height
-        if abs(missing) < 0.01:
+        settled = settled + 1 if abs(missing) < 0.005 else 0
+        if settled == 2:
             break
         fig.set_figheight(height + nrows * missing)

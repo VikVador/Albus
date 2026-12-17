@@ -12,7 +12,15 @@ import torch
 from collections.abc import Callable
 from torch import Tensor
 
-from albus.figures.fields import color_limits, fit_height, masked, panel_height, plot_field
+from albus.figures.fields import (
+    color_limits,
+    colorbar_ticks,
+    fit_height,
+    masked,
+    panel_height,
+    plot_field,
+    power_of_ten,
+)
 from albus.figures.style import WIDTH
 from albus.figures.variables import ERROR, describe, title
 from albus.tools import to_numpy
@@ -104,7 +112,9 @@ def plot_ensemble(
 
     clock = axes[0].set_title("")
     bar = fig.colorbar(meshes[0], ax=axes, location="bottom", aspect=60, shrink=1.0)
-    bar.set_label(title(variable), fontweight="bold")
+    power = power_of_ten(np.array(limits))
+    bar.set_label(title(variable, power=power), fontweight="bold")
+    colorbar_ticks(bar.ax.xaxis, power)
     fields = list(panels.values())
 
     if difference:
@@ -128,6 +138,7 @@ def plot_ensemble(
         cax.set_in_layout(False)
         side = fig.colorbar(mesh, cax=cax)
         side.set_label(r"$[\%]$", rotation=270, va="bottom")
+        colorbar_ticks(side.ax.yaxis)
         meshes.append(mesh)
         fields.append(relative)
 
