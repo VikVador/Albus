@@ -1,7 +1,7 @@
 Figures
 =======
 
-The module :mod:`albus.figures` draws the diagnostics of a model: fields on maps and sections, scores against the lead time, and animations of an ensemble forecast. Every figure has the same width and the same text size, so that figures put side by side in a paper or a report look alike, whatever their number of rows and columns.
+The module :mod:`albus.figures` draws the diagnostics of a model: fields on maps and sections, scores against the lead time, and animations of fields and of ensemble forecasts. Every figure has the same width and the same text size, so that figures put side by side in a paper or a report look alike, whatever their number of rows and columns.
 
 The figures below show 10 days of July 2021 of a NEMO simulation of the Black Sea, with its land-sea mask. The ensemble forecasts are synthetic: smooth random perturbations of the simulation, made only to illustrate the functions.
 
@@ -28,7 +28,7 @@ Each variable has a name, a unit and a colormap in :data:`~albus.figures.VARIABL
 .. figure:: ../images/figures-catalog.png
    :width: 100%
 
-   **The variables already described.** Each variable with its label, its unit and its colormap; signed variables (e.g. currents) use a colormap centred on zero.
+   **The variables already described.** Each variable with its label, its unit and its colormap; signed variables (e.g. currents) use a colormap centered on zero.
 
 .. figure:: ../images/figures-metrics.png
    :width: 100%
@@ -64,7 +64,7 @@ Fields of shape (R, Y, X) are compared on R rows that share their colors, e.g. t
 
    **The simulation, a forecast at 9 days and the persistence.** Each column shares its colors, so that the rows compare directly.
 
-Signed fields, such as errors or increments, are centred on zero with a diverging colormap.
+Signed fields, such as errors or increments, are centered on zero with a diverging colormap.
 
 .. code-block:: python
 
@@ -76,7 +76,7 @@ Signed fields, such as errors or increments, are centred on zero with a divergin
 
    **Errors of a forecast at 9 days.** Red where the forecast is too high, blue where it is too low.
 
-Without a projection, the fields are vertical sections, the depth on a logarithmic axis with the surface on top. Isolines of chosen values are drawn and labelled, e.g. hypoxia (62.5 mmol m⁻³) and the bottom of the oxic layer (20 mmol m⁻³). The functions of :mod:`~albus.figures.sections` take a section, or a mean, out of a volume.
+Without a projection, the fields are vertical sections, the depth on a logarithmic axis with the surface on top. Isolines of chosen values are drawn and labeled, e.g. hypoxia (62.5 mmol m⁻³) and the bottom of the oxic layer (20 mmol m⁻³). The functions of :mod:`~albus.figures.sections` take a section, or a mean, out of a volume.
 
 .. code-block:: python
 
@@ -162,7 +162,20 @@ Animations
 
    **An ensemble forecast of the sea surface temperature of the Black Sea, day after day.** The simulation and the ensemble mean above four members, with the same colors; the lead time is written next to the simulation, and the relative difference (simulation − mean) / simulation is in %.
 
-Any figure becomes an animation once a function updates it for each frame, e.g. the values of a mesh drawn by :func:`~albus.figures.plot_field`. The layout is frozen after the first frame, so that the panels never move.
+:func:`~albus.figures.plot_frames` does the same for the figures of :func:`~albus.figures.plot_fields`, with the same options: the fields only gain a leading axis for the frames, (K, Y, X) or (K, R, Y, X). The colors and the units are chosen once over every frame, so that a color means the same value from the first day to the last, and the isolines follow the fields.
+
+.. code-block:: python
+
+   frames = {name: torch.stack([truth[name], mean[name]], dim=1) for name in names}  # (K, 2, Y, X)
+   fig, update = F.plot_frames(frames, lon, lat, mask=mask, rows=["Simulation", "Ensemble Mean"], projection=ccrs.PlateCarree())
+   F.animate(fig, update, 10, "fields.gif")
+
+.. figure:: ../images/figures-frames.gif
+   :width: 100%
+
+   **The surface of the Black Sea, from 1 to 10 July 2021.** One column per variable, with the same colors for the simulation and the mean of the ensemble, and on every day.
+
+Any other figure becomes an animation once a function updates it for each frame, e.g. the values of a mesh drawn by :func:`~albus.figures.plot_field`. The layout is frozen after the first frame, so that the panels never move.
 
 .. code-block:: python
 

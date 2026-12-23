@@ -35,6 +35,20 @@ _LEAD_TIME = "Lead Time $[\\mathrm{days}]$"
 # fmt: on
 
 
+def _capitalize(
+    name: str,
+) -> str:
+    r"""Write the name of a model with a capital, leaving the rest as it is, e.g. "FGN (shelf)".
+
+    Arguments:
+        name : Name of the model, e.g. "persistence".
+
+    Returns:
+        label : Name of the model, as written in the legends and the titles.
+    """
+    return name[0].upper() + name[1:]
+
+
 def _style(
     name: str,
     index: int,
@@ -83,7 +97,7 @@ def plot_curves(
     for i, (name, values) in enumerate(curves.items()):
         values = to_numpy(values)
         style = _style(name, i, values.ndim == 0) | styles.get(name, {})
-        options = dict(zorder=len(curves) - i, label=name[0].upper() + name[1:], **style)
+        options = dict(zorder=len(curves) - i, label=_capitalize(name), **style)
         if values.ndim == 0:
             lines.append(ax.axhline(float(values), **options))
         else:
@@ -168,7 +182,7 @@ def plot_scores(
             ax.tick_params(labelbottom=False)
 
     # At most 4 curves per row of the legend, so that it stays within the figure
-    labels = [m[0].upper() + m[1:] for m in models]
+    labels = [_capitalize(m) for m in models]
     fig.legend(
         [handles[m] for m in labels], labels, loc="outside upper center", ncols=min(len(models), 4)
     )
@@ -309,7 +323,7 @@ def plot_cards(
         panels[-1].set_xlabel(_LEAD_TIME)
         subfig.align_ylabels(panels)
         # The model is named only when it differs from the first column
-        prefix = "" if model == first_model else f"{model[0].upper() + model[1:]} "
+        prefix = "" if model == first_model else f"{_capitalize(model)} "
         subfig.suptitle(f"{prefix}{METRICS[metric][1]}", fontweight="bold")
 
     return fig

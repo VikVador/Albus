@@ -71,7 +71,9 @@ ERROR = cm.RdBu_r
 # fmt: on
 
 
-def describe(name: str) -> Variable:
+def describe(
+    name: str,
+) -> Variable:
     r"""Describe a variable by its name, which must be known: add a new one to `VARIABLES` first.
 
     Arguments:
