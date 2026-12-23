@@ -30,6 +30,6 @@ The axes are the lead time `T`, the ensemble members `N`, the depths `C`, and th
 .. figure:: images/fields.svg
    :width: 100%
 
-   **Oxygen at the surface on the last day of the forecast.** The ground truth and two of the four members, with colours limited to the 2% and 98% quantiles of the three fields. The sample has no coordinates, so the axes are the indices of the grid.
+   **Oxygen at the surface on the last day of the forecast.** The ground truth and two of the four members, with colors limited to the 2% and 98% quantiles of the three fields. The sample has no coordinates, so the axes are the indices of the grid.
 
 The figures of the metrics, ocean and visuals tutorials are drawn by `docs/figures.py <https://github.com/VikVador/albus/blob/main/docs/figures.py>`_, which runs every example of these pages on the sample.

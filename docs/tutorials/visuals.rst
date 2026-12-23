@@ -36,12 +36,12 @@ The PSNR is the mean square error in decibels, relative to the range of the trut
 .. figure:: ../images/visuals-scores.svg
    :width: 100%
 
-   **PSNR and SSIM of the forecast.** Each point is a member, each line the mean over the members, against the lead time, one colour per depth.
+   **PSNR and SSIM of the forecast.** Each point is a member, each line the mean over the members, against the lead time, one color per depth.
 
 Fréchet and kernel inception distances
 --------------------------------------
 
-The FID and the KID pass every field, as a grey image, through Inception-v3, a network trained on natural images, which sums it up in 2048 features. They then compare the two clouds of features.
+The FID and the KID pass every field, as a gray image, through Inception-v3, a network trained on natural images, which sums it up in 2048 features. They then compare the two clouds of features.
 
 * The **FID** fits a Gaussian on each cloud and measures the distance between them. It is biased for small sets: it needs a few thousand samples to be stable, and is only comparable between sets of the same size.
 * The **KID** compares the clouds directly, with a polynomial kernel. Its estimate is unbiased, so more reliable on small sets, and it can be slightly negative around zero.

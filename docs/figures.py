@@ -10,6 +10,7 @@ import torch.nn.functional as F
 from pathlib import Path
 from torch import Tensor
 
+from albus.figures import GROUPS, plot_curves
 from albus.metrics import (
     continuous_ranked_probability_score,
     power_spectrum,
@@ -27,57 +28,41 @@ from albus.visuals import (
 
 # fmt: off
 #
-# ----- Style of the figures: colourblind-safe colours, one per depth, and mathematics in Computer Modern
+# ----- Sample data, images of the documentation, and one color per depth
 #
 DATA    = Path("docs/data")
 IMAGES  = Path("docs/images")
 DEPTHS  = ["0.25 m", "9 m"]
-COLORS  = ["#0072B2", "#E69F00"]
+COLORS  = GROUPS[:2]
 MUTED   = "#9a9a9a"
 OXYGEN  = r"\mathrm{mmol\,m^{-3}}"
 # fmt: on
 
-plt.rcParams.update({
-    "font.size": 10,
-    "mathtext.fontset": "cm",
-    "axes.labelsize": 10,
-    "xtick.labelsize": 9,
-    "ytick.labelsize": 9,
-    "legend.fontsize": 9,
-    "legend.frameon": False,
-    "axes.labelpad": 8,
-    "axes.spines.top": False,
-    "axes.spines.right": False,
-    "figure.constrained_layout.use": True,
-    "svg.hashsalt": "albus",
-})
 
-
-def plot_lead_time(ax: plt.Axes, values: Tensor, ylabel: str, **kwargs) -> None:
+def plot_lead_time(
+    ax: plt.Axes,
+    values: Tensor,
+    ylabel: str,
+    **kwargs,
+) -> None:
     r"""Plot a metric against the lead time, one line per depth.
 
     Arguments:
-        ax     : Axis to plot on.
+        ax     : Axes to draw on.
         values : Metric, with shape (T, C).
         ylabel : Label of the y axis, with the unit in brackets.
         kwargs : Keyword arguments passed to the plot (e.g. the line style).
     """
-    lead_times = range(1, values.shape[0] + 1)
-    for c, depth in enumerate(DEPTHS):
-        ax.plot(
-            lead_times,
-            values[:, c],
-            color=COLORS[c],
-            marker="o",
-            markersize=3,
-            label=depth,
-            **kwargs,
-        )
-    ax.set_xticks(lead_times)
+    curves = dict(zip(DEPTHS, values.T, strict=True))
+    plot_curves(ax, curves, styles=dict.fromkeys(DEPTHS, kwargs))
+    ax.set_xticks(range(1, len(values) + 1))
     ax.set_ylabel(ylabel)
 
 
-def save(fig: plt.Figure, name: str) -> None:
+def save(
+    fig: plt.Figure,
+    name: str,
+) -> None:
     r"""Save a figure as SVG in the images of the documentation.
 
     Arguments:
@@ -230,7 +215,7 @@ def main() -> None:
     axes[0].legend()
     save(fig, "visuals-scores")
 
-    # Visuals: FID and KID of the forecast and of a smoothed truth, every day and member being a sample
+    # Visuals: FID and KID of the forecast and of a smoothed truth, each day and member a sample
     smoothed = F.avg_pool2d(truth, 5, stride=1, padding=2).unsqueeze(1)
     kwargs = dict(dims="T N C Y X", samples="T N", spatial="Y X", mask=mask)
     for name, y in (
