@@ -39,7 +39,7 @@ def mean_square_error(
         mask   : Boolean-like tensor, broadcastable with `x`, zero where entries are invalid.
 
     Returns:
-        Mean square error, with the axes in `reduce` collapsed.
+        mse : Mean square error, with the axes in `reduce` collapsed.
 
     Example:
         >>> x = torch.randn(7, 4, 2, 128, 256)  # (T, N, C, Y, X)
@@ -53,6 +53,7 @@ def mean_square_error(
         torch.Size([7, 2])
     """
     se = (apply_mask(x, mask) - apply_mask(y, mask)).pow(2)
+
     return nanmean(se, axes(dims, reduce))
 
 
@@ -76,7 +77,7 @@ def root_mean_square_error(
         mask   : Boolean-like tensor, broadcastable with `x`, zero where entries are invalid.
 
     Returns:
-        Root mean square error, with the axes in `reduce` collapsed.
+        rmse : Root mean square error, with the axes in `reduce` collapsed.
 
     Example:
         >>> x = torch.randn(7, 4, 2, 128, 256)  # (T, N, C, Y, X)
@@ -110,7 +111,7 @@ def standard_deviation(
         mask   : Boolean-like tensor, broadcastable with `x`, zero where entries are invalid.
 
     Returns:
-        Standard deviation, with the axes in `reduce` collapsed.
+        std : Standard deviation, with the axes in `reduce` collapsed.
 
     Example:
         >>> x = torch.randn(7, 4, 2, 128, 256)  # (T, N, C, Y, X)
@@ -124,6 +125,7 @@ def standard_deviation(
     ax = axes(dims, reduce)
     x = apply_mask(x, mask)
     mean = nanmean(x, ax, keepdim=True)
+
     return nanmean((x - mean).pow(2), ax).sqrt()
 
 
@@ -149,7 +151,7 @@ def skill(
         mask     : Boolean-like tensor, broadcastable with `y`, zero where entries are invalid.
 
     Returns:
-        Skill, with the axes in `reduce` collapsed.
+        skill : Skill, with the axes in `reduce` collapsed.
 
     Example:
         >>> x = torch.randn(7, 2, 128, 256)     # (T, C, Y, X)
@@ -166,6 +168,7 @@ def skill(
     # Masked entries are NaN in the ensemble mean, so they are ignored without masking `x`,
     # whose shape may not match that of `mask`
     y_mean = apply_mask(y, mask).nanmean(dim=axes(dims, ensemble)[0])
+
     return root_mean_square_error(x, y_mean, drop(dims, ensemble), reduce)
 
 
@@ -189,7 +192,7 @@ def spread(
         mask     : Boolean-like tensor, broadcastable with `x`, zero where entries are invalid.
 
     Returns:
-        Spread, with the axes in `reduce` collapsed (NaN if N = 1).
+        spread : Spread, with the axes in `reduce` collapsed (NaN if N = 1).
 
     Example:
         >>> x = torch.randn(7, 4, 2, 128, 256)  # (T, N, C, Y, X)
@@ -207,6 +210,7 @@ def spread(
     mean = x.nanmean(dim=n_axis, keepdim=True)
     variance = (x - mean).pow(2).nanmean(dim=n_axis) * n / max(n - 1, 1)
     sprd = nanmean(variance, axes(drop(dims, ensemble), reduce)).sqrt()
+
     return sprd if n > 1 else torch.full_like(sprd, torch.nan)
 
 
@@ -253,6 +257,7 @@ def spread_skill_ratio(
     skll = skill(x, y, dims, ensemble, reduce, mask)
     sprd = spread(y, dims, ensemble, reduce, mask)
     ratio = sqrt((n + 1) / n) * sprd / skll.clamp(min=1e-8)
+
     return skll, sprd, ratio
 
 
@@ -278,7 +283,7 @@ def continuous_ranked_probability_score(
         mask     : Boolean-like tensor, broadcastable with `y`, zero where entries are invalid.
 
     Returns:
-        CRPS, with the axes in `reduce` collapsed (MAE if N = 1).
+        crps : CRPS, with the axes in `reduce` collapsed (MAE if N = 1).
 
     Example:
         >>> x = torch.randn(7, 2, 128, 256)     # (T, C, Y, X)
@@ -306,6 +311,7 @@ def continuous_ranked_probability_score(
     spread_term = ((2 * rank - n - 1) * y_sorted).sum(dim=n_axis) / max(n * (n - 1), 1)
 
     crps = mae - spread_term
+
     return nanmean(crps, axes(drop(dims, ensemble), reduce))
 
 
@@ -327,7 +333,7 @@ def power_spectrum(
         mask    : Boolean-like tensor, broadcastable with `x`, zero where entries are invalid.
 
     Returns:
-        Power spectrum, with the axes in `spatial` replaced by a trailing wavenumber axis.
+        spectrum : Power spectrum, a trailing wavenumber axis replacing the axes in `spatial`.
 
     Example:
         >>> x = torch.randn(7, 2, 128, 256)  # (T, C, Y, X)

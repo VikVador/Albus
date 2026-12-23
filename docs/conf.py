@@ -167,7 +167,7 @@ def edit_html(app: Sphinx, exception: Exception) -> None:
 def render_formulas(
     app: Sphinx, what: str, name: str, obj: object, options: dict, lines: list
 ) -> None:
-    r"""Turns the "Formula:" section of a docstring into a literal block, before napoleon parses it."""
+    r"""Turns the "Formula:" section of a docstring into a literal block, before napoleon."""
 
     for i, line in enumerate(lines):
         if line.strip() == "Formula:":
