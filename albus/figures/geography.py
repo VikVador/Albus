@@ -30,7 +30,7 @@ def _ticks(
     """
     ticks = MaxNLocator(nbins=4, steps=[1, 2, 5, 10]).tick_values(low, high)
 
-    # A tick on an end would write its label over the neighbouring panel
+    # A tick on an end would write its label over the neighboring panel
     margin = 0.02 * (high - low)
 
     return ticks[(ticks > low + margin) & (ticks < high - margin)]

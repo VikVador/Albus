@@ -77,7 +77,7 @@ The ensemble axis is named with `ensemble`, and the truth has no member axis.
 .. figure:: ../images/ensemble.svg
    :width: 100%
 
-   **Calibration of the ensemble.** Left, the skill (solid) and the spread (dashed); middle, their ratio, with the perfect value 1 in grey; right, the CRPS; all averaged over the ocean, against the lead time, one line per depth. The ensemble is overconfident during the first days.
+   **Calibration of the ensemble.** Left, the skill (solid) and the spread (dashed); middle, their ratio, with the perfect value 1 in gray; right, the CRPS; all averaged over the ocean, against the lead time, one line per depth. The ensemble is overconfident during the first days.
 
 Power spectrum
 --------------
@@ -107,4 +107,4 @@ The isotropic power spectrum gives the energy of a field at each spatial scale: 
 .. figure:: ../images/spectrum.svg
    :width: 80%
 
-   **Power spectra on the last day.** The truth (solid) and the ensemble mean (dashed), against the wavenumber, one colour per depth. The mean of each field is removed and land points count as zero.
+   **Power spectra on the last day.** The truth (solid) and the ensemble mean (dashed), against the wavenumber, one color per depth. The mean of each field is removed and land points count as zero.

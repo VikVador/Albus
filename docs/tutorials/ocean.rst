@@ -40,7 +40,7 @@ The two thresholds apply to the truth and to the forecast. With `thresholds_curv
 .. figure:: ../images/hypoxia-curves.svg
    :width: 80%
 
-   **ROC and precision-recall curves on the last day.** Each point is one of the 20 thresholds swept over the forecast, one line per depth, with the area under each curve in the legend. On the left, the grey diagonal is a random classifier.
+   **ROC and precision-recall curves on the last day.** Each point is one of the 20 thresholds swept over the forecast, one line per depth, with the area under each curve in the legend. On the left, the gray diagonal is a random classifier.
 
 Masks
 -----

@@ -65,7 +65,7 @@ Albus is organized in a few modules, each with its own tutorial.
 * :mod:`albus.metrics` holds the generic metrics: the (root) mean square error, the standard deviation, the skill and spread of an ensemble with their ratio, the continuous ranked probability score (CRPS) and the isotropic power spectrum. They are also available from :mod:`albus` directly. ➜ :doc:`tutorial <tutorials/metrics>`
 * :mod:`albus.ocean` holds the metrics specific to the ocean, such as hypoxia detection scores (accuracy, precision, recall, F1, ROC and PR curves) in :mod:`albus.ocean.oxygen`, and masks selecting a layer of depth or the columns of the shelf in :mod:`albus.ocean.masks`. ➜ :doc:`tutorial <tutorials/ocean>`
 * :mod:`albus.visuals` holds metrics borrowed from image quality assessment, applied to 2D fields: the peak signal-to-noise ratio (PSNR) and the structural similarity (SSIM) of a prediction, and the Fréchet and kernel inception distances (FID, KID) between two sets of fields. ➜ :doc:`tutorial <tutorials/visuals>`
-* :mod:`albus.figures` draws the diagnostics: fields on maps and sections, scores against the lead time, cards of every metric and animations of an ensemble forecast, with the same style, width and text size in every figure. ➜ :doc:`tutorial <tutorials/figures>`
+* :mod:`albus.figures` draws the diagnostics: fields on maps and sections, scores against the lead time, cards of every metric and animations of fields and of ensemble forecasts, with the same style, width and text size in every figure. ➜ :doc:`tutorial <tutorials/figures>`
 * :mod:`albus.tools` holds the helpers shared by the metrics: masking, named axes and NaN-aware averaging.
 
 For more information, check out the :doc:`tutorials <tutorials>` or the :doc:`API <api>`.

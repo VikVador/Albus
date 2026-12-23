@@ -20,10 +20,10 @@ from albus.figures.fields import (
     panel_height,
     plot_field,
     power_of_ten,
+    set_frame,
 )
 from albus.figures.style import WIDTH
 from albus.figures.variables import ERROR, describe, title
-from albus.tools import to_numpy
 
 
 def plot_ensemble(
@@ -148,11 +148,7 @@ def plot_ensemble(
         Arguments:
             k : Lead time, from 0 to K - 1.
         """
-        assert 0 <= k < len(truth), (
-            f"ERROR - The lead time must be in [0, {len(truth) - 1}], got {k}."
-        )
-        for mesh, field in zip(meshes, fields, strict=True):
-            mesh.set_array(np.ma.masked_invalid(to_numpy(field[k])))
+        set_frame(meshes, fields, k)
         clock.set_text(f"{titles[0]} $(t + {k + 1})$")
 
     update(0)

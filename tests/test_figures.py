@@ -216,7 +216,7 @@ def test_plot_fields_vertical_section(sea: dict) -> None:
 
 
 def test_plot_fields_contours_with_labels(sea: dict) -> None:
-    r"""Draws the isolines asked for a variable, on every row, labelled with their value."""
+    r"""Draws the isolines asked for a variable, on every row, labeled with their value."""
     fields = {name: torch.stack([f[:, 5]] * 2) for name, f in sea["fields"].items()}
     fig = plot_fields(fields, sea["lon"], sea["depth"], contours={"oxygen": [0.5]}, vertical=True)
     labels = [
@@ -359,6 +359,67 @@ def test_plot_ensemble_updates(sea: dict) -> None:
     assert fig.axes[1].get_title() == "Mean" and fig.axes[2].get_title() == "Member 1"
     assert not any(ax.texts for ax in fig.axes)
     plt.close(fig)
+
+
+def test_plot_frames_share_colors(sea: dict) -> None:
+    r"""Keeps the colors of every frame, the unit included, and replaces the values of each row."""
+    # The second frame is 100 times larger, hence outside the colors of the first one alone
+    truth = 1e-3 * torch.rand(12, 24)
+    fields = {"sea_surface_height": torch.stack([truth, 100 * truth])[:, None].repeat(1, 2, 1, 1)}
+    fig, update = plot_frames(fields, sea["lon"], sea["lat"], rows=["Truth", "Forecast"])
+    limits = color_limits(fields["sea_surface_height"], signed=True)
+    meshes, text = meshes_of(fig), fig.axes[0].get_title()
+    assert len(meshes) == 2
+    for k in range(2):
+        update(k)
+        assert all(mesh.get_clim() == limits for mesh in meshes)
+        assert all(np.allclose(mesh.get_array(), 100**k * truth) for mesh in meshes)
+    assert fig.axes[0].get_title() == text
+    with pytest.raises(AssertionError, match=r"must be in \[0, 1\]"):
+        update(2)
+    plt.close(fig)
+
+
+def test_plot_frames_applies_the_mask(sea: dict) -> None:
+    r"""Leaves the land empty on every frame."""
+    mask = torch.ones(12, 24)
+    mask[:3, :6] = 0
+    fields = {"temperature": torch.randn(3, 12, 24)}
+    fig, update = plot_frames(fields, sea["lon"], sea["lat"], mask=mask)
+    update(2)
+    assert np.array_equal(meshes_of(fig)[0].get_array().mask, mask.numpy() == 0)
+    plt.close(fig)
+
+
+def test_plot_frames_redraws_the_isolines(sea: dict) -> None:
+    r"""Moves the isolines with the fields, without keeping those of the other frames."""
+    slope = sea["lon"].expand(10, 24)
+    fields = {"oxygen": torch.stack([slope, slope - 3.0, slope - 100.0])}
+    fig, update = plot_frames(
+        fields, sea["lon"], sea["depth"], vertical=True, contours={"oxygen": [32.0]}
+    )
+    ax = fig.axes[0]
+    count = len(ax.collections)
+    for k, position in enumerate([32.0, 35.0]):
+        update(k)
+        assert len(ax.collections) == count and len(ax.texts) == 1
+        lines = [c for c in ax.collections if list(getattr(c, "levels", [])) == [32.0]]
+        assert len(lines) == 1
+        assert np.allclose(lines[0].get_paths()[0].vertices[:, 0], position, atol=1e-3)
+    plt.close(fig)
+
+
+@pytest.mark.integration
+def test_plot_frames_animates_maps(sea: dict, tmp_path: Path) -> None:
+    r"""Saves maps with isolines as a GIF with a frame per day, all of the same size."""
+    fields = {
+        "oxygen": sea["fields"]["oxygen"][:3] * torch.tensor([1.0, 10.0, 100.0])[:, None, None]
+    }
+    fig, update = plot_frames(
+        fields, sea["lon"], sea["lat"], projection=ccrs.PlateCarree(), contours={"oxygen": [0.5]}
+    )
+    animate(fig, update, 3, tmp_path / "maps.gif")
+    assert Image.open(tmp_path / "maps.gif").n_frames == 3
 
 
 def test_gif_keeps_exact_colors_and_frames(tmp_path: Path) -> None:

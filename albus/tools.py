@@ -26,7 +26,7 @@ def apply_mask(
         value : Value to replace masked-out entries with.
 
     Returns:
-        Tensor with masked-out entries replaced by `value`.
+        x : Tensor with masked-out entries replaced by `value`.
 
     Example:
         >>> apply_mask(torch.ones(3), torch.tensor([1, 0, 1]))
@@ -46,7 +46,7 @@ def axes(
         names : Space-separated subset of `dims` to resolve, e.g. "Y X".
 
     Returns:
-        Positional indices of `names` within `dims`.
+        positions : Positional indices of `names` within `dims`.
 
     Example:
         >>> axes("T N C Y X", "Y X")
@@ -55,6 +55,7 @@ def axes(
     positions = {name: axis for axis, name in enumerate(dims.split())}
     for name in names.split():
         assert name in positions, f"ERROR - Axis '{name}' is not in dims '{dims}'."
+
     return tuple(positions[name] for name in names.split())
 
 
@@ -69,7 +70,7 @@ def drop(
         names : Space-separated axis names to remove, e.g. "N" or "N Y X".
 
     Returns:
-        `dims` without `names`.
+        dims : Axis names without those of `names`.
 
     Example:
         >>> drop("T N C Y X", "N")
@@ -93,7 +94,7 @@ def nanmean(
         keepdim : Whether to keep the reduced axes with size one.
 
     Returns:
-        Mean of `x` over `dim`, or `x` itself if `dim` is empty.
+        mean : Mean of `x` over `dim`, or `x` itself if `dim` is empty.
 
     Example:
         >>> nanmean(torch.randn(7, 2, 128, 256), dim=(2, 3)).shape
@@ -115,7 +116,7 @@ def to_numpy(
         x : Input tensor, on any device, or array.
 
     Returns:
-        Array with the values of `x`, in float32.
+        x : Array with the values of `x`, in float32.
 
     Example:
         >>> to_numpy(torch.ones(2, 3)).dtype

@@ -45,9 +45,9 @@ def hypoxia(
         mask             : Boolean-like tensor, broadcastable with `y`, zero where invalid.
 
     Returns:
-        Dict of `accuracy`, `balanced_accuracy`, `f1`, `precision` and `recall`, with the axes in
-        `reduce` collapsed. With `thresholds_curve`, also `roc_auc` and `pr_auc`, as well as the
-        curves `roc_fpr`, `roc_tpr`, `pr_precision` and `pr_recall` along a leading axis.
+        scores : Dict of `accuracy`, `balanced_accuracy`, `f1`, `precision` and `recall`, with the
+            axes in `reduce` collapsed. With `thresholds_curve`, also `roc_auc` and `pr_auc`, and
+            the curves `roc_fpr`, `roc_tpr`, `pr_precision` and `pr_recall` along a leading axis.
 
     Example:
         >>> x = torch.rand(7, 1, 2, 128, 256) * 400  # (T, N, C, Y, X)
@@ -66,7 +66,7 @@ def hypoxia(
 
     # Classification scores need several samples, a pointwise score is meaningless
     if len(reduce_axes) == 0:
-        raise ValueError("`reduce` must name at least one axis to score over.")
+        raise ValueError("ERROR - `reduce` must name at least one axis to score over.")
 
     x_threshold, y_threshold = thresholds
     tail = tuple(range(-len(reduce_axes), 0))
